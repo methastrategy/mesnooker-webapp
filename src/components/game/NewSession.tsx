@@ -444,7 +444,7 @@ export function NewSession({
                     type="button"
                     onClick={() => bump(-1)}
                     disabled={count <= 2}
-                    className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                    className="h-11 w-11 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
                     aria-label="Decrease player count"
                   >
                     <Minus size={13} />
@@ -456,7 +456,7 @@ export function NewSession({
                     type="button"
                     onClick={() => bump(1)}
                     disabled={count >= 8}
-                    className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                    className="h-11 w-11 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
                     aria-label="Increase player count"
                   >
                     <Plus size={13} />

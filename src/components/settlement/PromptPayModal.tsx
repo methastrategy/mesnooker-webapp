@@ -11,6 +11,8 @@ import {
 } from "@/lib/promptpay";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { Button } from "@/components/ui";
+import { useGameStore } from "@/store/gameStore";
+import { t } from "@/lib/i18n";
 
 interface PromptPayModalProps {
   isOpen: boolean;
@@ -31,6 +33,7 @@ export function PromptPayModal({
   onMarkPaid,
   onUpdatePromptPay,
 }: PromptPayModalProps) {
+  const locale = useGameStore((s) => s.locale);
   const [inputTarget, setInputTarget] = useState(toPlayer.promptpayId ?? "");
   const [isEditing, setIsEditing] = useState(!toPlayer.promptpayId);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export function PromptPayModal({
       setInputTarget("");
       setIsEditing(true);
     }
-  }, [toPlayer]);
+  }, [toPlayer.id, toPlayer.promptpayId]);
 
   // Generate QR when target is valid and not editing
   useEffect(() => {
@@ -64,18 +67,21 @@ export function PromptPayModal({
       return;
     }
 
+    let cancelled = false;
     setError(null);
+    setQrUrl(null);
     setIsGenerating(true);
     generatePromptPayQrDataUrl(validation.sanitized, amount, { width: 280 })
       .then((url) => {
-        setQrUrl(url);
+        if (!cancelled) setQrUrl(url);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "ไม่สามารถสร้าง QR Code ได้");
+        if (!cancelled) setError(err instanceof Error ? err.message : "ไม่สามารถสร้าง QR Code ได้");
       })
       .finally(() => {
-        setIsGenerating(false);
+        if (!cancelled) setIsGenerating(false);
       });
+    return () => { cancelled = true; };
   }, [isOpen, isEditing, toPlayer.promptpayId, inputTarget, amount]);
 
   function handleSaveTarget(e: React.FormEvent) {
@@ -119,6 +125,9 @@ export function PromptPayModal({
 
           {/* Dialog Card */}
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="PromptPay"
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -133,15 +142,15 @@ export function PromptPayModal({
                 </div>
                 <div>
                   <div className="text-xs font-black tracking-wider uppercase">PromptPay</div>
-                  <div className="text-[10px] text-white/80 font-medium">พร้อมเพย์ สแกนจ่าย</div>
+                  <div className="text-[10px] text-white/80 font-medium">{t("promptpay.scan", locale)}</div>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/90 hover:bg-white/20 cursor-pointer"
+                aria-label={t("promptpay.close", locale)}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/90 hover:bg-white/20 cursor-pointer"
               >
                 <X size={15} />
               </button>
@@ -154,12 +163,12 @@ export function PromptPayModal({
                   <div className="flex items-center gap-1.5 min-w-0">
                     {fromPlayer && <AvatarBubble avatar={fromPlayer.avatar} size={20} />}
                     <span className="font-bold text-foreground truncate max-w-[90px]">
-                      {fromPlayer?.nickname ?? "Payer"}
+                      {fromPlayer?.nickname ?? t("promptpay.payer", locale)}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1 text-[11px] font-mono text-muted-foreground shrink-0">
-                    <span>โอนให้</span>
+                    <span>{t("promptpay.to", locale)}</span>
                     <ArrowRight size={12} className="text-primary" />
                   </div>
 
@@ -172,7 +181,7 @@ export function PromptPayModal({
                 </div>
 
                 <div className="flex items-baseline justify-between border-t border-border/50 pt-2">
-                  <span className="text-xs text-muted-foreground font-medium">ยอดเงินสุทธิ</span>
+                  <span className="text-xs text-muted-foreground font-medium">{t("promptpay.total", locale)}</span>
                   <div className="text-2xl font-black font-mono tabular-nums text-gold">
                     {formatMoney(amount)}
                   </div>
@@ -183,18 +192,19 @@ export function PromptPayModal({
               {isEditing ? (
                 <form onSubmit={handleSaveTarget} className="flex flex-col gap-3 py-1">
                   <div>
-                    <label className="block text-xs font-semibold text-foreground/90 mb-1">
-                      ระบุเบอร์พร้อมเพย์ ของ {toPlayer.nickname}
+                    <label htmlFor="promptpay-target" className="block text-xs font-semibold text-foreground/90 mb-1">
+                      {t("promptpay.enter", locale)} {toPlayer.nickname}
                     </label>
                     <p className="text-[11px] text-muted-foreground mb-2">
-                      เบอร์โทรศัพท์ 10 หลัก หรือ เลขประจำตัวประชาชน 13 หลัก
+                      {t("promptpay.help", locale)}
                     </p>
                     <input
+                      id="promptpay-target"
                       type="tel"
                       inputMode="numeric"
                       value={inputTarget}
                       onChange={(e) => setInputTarget(e.target.value)}
-                      placeholder="เช่น 081-234-5678"
+                      placeholder={t("promptpay.example", locale)}
                       autoFocus
                       className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-mono text-foreground placeholder:text-muted-foreground/50 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/30"
                     />
@@ -215,7 +225,7 @@ export function PromptPayModal({
                         onClick={() => setIsEditing(false)}
                         className="rounded-xl flex-1 text-xs"
                       >
-                        ยกเลิก
+                        {t("promptpay.cancel", locale)}
                       </Button>
                     )}
                     <Button
@@ -224,7 +234,7 @@ export function PromptPayModal({
                       size="sm"
                       className="rounded-xl flex-1 text-xs font-bold"
                     >
-                      สร้าง QR โค้ด
+                      {t("promptpay.create", locale)}
                     </Button>
                   </div>
                 </form>
@@ -247,7 +257,7 @@ export function PromptPayModal({
                       />
                     ) : (
                       <div className="h-[210px] w-[210px] flex items-center justify-center text-xs text-muted-foreground">
-                        ไม่พบข้อมูล QR
+                        {t("promptpay.missing", locale)}
                       </div>
                     )}
 
@@ -257,7 +267,7 @@ export function PromptPayModal({
                       </div>
                       <div className="text-[10px] text-neutral-500 flex items-center justify-center gap-1 mt-0.5">
                         <ShieldCheck size={11} className="text-emerald-600" />
-                        <span>ยอดเงินถูกล็อค {formatMoney(amount)} อัตโนมัติ</span>
+                        <span>{t("promptpay.locked", locale)} {formatMoney(amount)}</span>
                       </div>
                     </div>
                   </div>
@@ -272,12 +282,12 @@ export function PromptPayModal({
                       {copied ? (
                         <>
                           <Check size={13} className="text-primary" />
-                          <span className="text-primary font-semibold">คัดลอกแล้ว</span>
+                          <span className="text-primary font-semibold">{t("promptpay.copied", locale)}</span>
                         </>
                       ) : (
                         <>
                           <Copy size={13} className="text-muted-foreground" />
-                          <span>คัดลอกเบอร์</span>
+                          <span>{t("promptpay.copy", locale)}</span>
                         </>
                       )}
                     </button>
@@ -289,15 +299,16 @@ export function PromptPayModal({
                         className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-surface/70 py-2 px-3 text-xs font-medium text-foreground hover:bg-surface cursor-pointer"
                       >
                         <Download size={13} className="text-muted-foreground" />
-                        <span>บันทึกรูป</span>
+                        <span>{t("promptpay.save", locale)}</span>
                       </a>
                     )}
 
                     <button
                       type="button"
                       onClick={() => setIsEditing(true)}
-                      title="แก้ไขเบอร์พร้อมเพย์"
-                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-border/80 bg-surface/70 text-muted-foreground hover:text-foreground cursor-pointer"
+                      title={t("promptpay.edit", locale)}
+                      aria-label={t("promptpay.edit", locale)}
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/80 bg-surface/70 text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       <Edit3 size={13} />
                     </button>
@@ -318,7 +329,7 @@ export function PromptPayModal({
                     className="w-full rounded-xl py-3 font-bold text-sm shadow-md"
                   >
                     <Check size={16} />
-                    <span>ยืนยันว่าจ่ายแล้ว (Mark as Paid)</span>
+                    <span>{t("promptpay.confirm", locale)}</span>
                   </Button>
                 </div>
               )}

@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { migrateGameState, useGameStore } from "../gameStore";
+import type { Player } from "@/types";
+
+const players: Player[] = [
+  { id: "a", nickname: "A", color: "red" },
+  { id: "b", nickname: "B", color: "yellow" },
+];
+
+describe("archived settlement", () => {
+  beforeEach(() => {
+    useGameStore.setState({ session: null, frames: [], events: [], history: [], paidTransfers: [] });
+    useGameStore.getState().startSession({ players, mode: "points", moneyRate: 10, moneyPer: "point", redCount: 15 });
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endFrame();
+    useGameStore.getState().archiveAndReset();
+  });
+
+  it("stores PromptPay on the archived recipient after the active roster is cleared", () => {
+    const id = useGameStore.getState().history[0].id;
+    useGameStore.getState().updateArchivedPromptPay(id, "a", "081-234-5678");
+    expect(useGameStore.getState().history[0].players[0].promptpayId).toBe("081-234-5678");
+    expect(useGameStore.getState().players).toEqual([]);
+  });
+
+  it("retains prior confirmations with amounts when re-confirmed and reversed", () => {
+    const id = useGameStore.getState().history[0].id;
+    useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1000);
+    useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1000);
+    expect(useGameStore.getState().history[0].payments).toHaveLength(1);
+    useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1200);
+    let records = useGameStore.getState().history[0].payments!;
+    expect(records[0].amountSatang).toBe(1000);
+    expect(records[0].reversedAt).toBeDefined();
+    expect(records[1].amountSatang).toBe(1200);
+    useGameStore.getState().undoArchivedPayment(id, "b", "a", 1200);
+    records = useGameStore.getState().history[0].payments!;
+    expect(records[1].reversedAt).toBeDefined();
+  });
+
+  it("migrates a legacy paid marker without assuming its amount", () => {
+    const state = useGameStore.getState();
+    const migrated = migrateGameState({ ...state, paidTransfers: ["b->a"] });
+    expect(migrated.history[0].payments).toContainEqual({
+      fromPlayerId: "b", toPlayerId: "a", amountSatang: null, confirmedAt: null,
+    });
+  });
+});

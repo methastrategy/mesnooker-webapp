@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* PWA via manual service worker in /public/sw.js — registered client-side */
   reactStrictMode: true,
+  // Preserve the incoming origin when middleware redirects local PWA sessions.
+  skipMiddlewareUrlNormalize: true,
   async headers() {
     return [
       {

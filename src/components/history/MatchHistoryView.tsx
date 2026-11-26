@@ -174,11 +174,11 @@ export function MatchHistoryView() {
           </span>
           <div className="flex flex-col gap-1">
             <div className="text-base font-bold text-foreground">
-              {history.length === 0 ? "No matches recorded yet" : "No matches match your filter"}
+              {history.length === 0 ? (locale === "th" ? "ยังไม่มีประวัติการแข่งขัน" : "No matches recorded yet") : (locale === "th" ? "ไม่พบการแข่งขันที่ตรงกับตัวกรอง" : "No matches match your filter")}
             </div>
             <p className="text-xs text-muted-foreground max-w-sm">
               {history.length === 0
-                ? "Start a new snooker game from the 'New Game' tab above to record scores and settlements."
+                ? (locale === "th" ? "เริ่มการแข่งขันและจบ session เพื่อบันทึกผล" : "Start and finish a match to save its results.")
                 : "Try clearing filters to see all completed match sessions."}
             </p>
           </div>

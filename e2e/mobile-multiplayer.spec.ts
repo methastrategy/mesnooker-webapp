@@ -12,8 +12,7 @@ test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
     await loginAsTestUser(context);
     await context.addInitScript(() => {
       try {
-        localStorage.clear();
-        sessionStorage.clear();
+        if (!sessionStorage.getItem("test-initialized")) { localStorage.setItem("smoke-master-v1", JSON.stringify({ state: { locale: "en" }, version: 2 })); sessionStorage.setItem("test-initialized", "1"); }
       } catch {}
     });
   });
@@ -26,7 +25,7 @@ test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
     await expect(page).toHaveURL("/setup");
 
     // Select Ball Count Simple mode (red=1, colours=1 except brown/black=2, foul=−2)
-    const ballCountBtn = page.getByRole("button", { name: /Ball Count \(1-2 pts\)/i });
+    const ballCountBtn = page.getByRole("button", { name: /Ball Count Simple/i });
     await expect(ballCountBtn).toBeVisible();
     await ballCountBtn.click();
 
@@ -39,10 +38,10 @@ test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
     await page.getByRole("button", { name: /proceed to players & rate/i }).click();
 
     // Add 2 more players (2 -> 3 -> 4 players)
-    const addPlayerBtn = page.getByLabel("Add player");
+    const addPlayerBtn = page.getByLabel("Increase player count");
     await addPlayerBtn.click();
     await addPlayerBtn.click();
-    await expect(page.getByText("Players Roster (4)")).toBeVisible();
+    await expect(page.getByPlaceholder("Player 4")).toBeVisible();
 
     // Name the 4 players
     const p1Input = page.getByPlaceholder("Player 1");

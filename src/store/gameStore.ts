@@ -169,6 +169,9 @@ interface GameStore extends PersistShape {
   undoTransferPayment: (key: string) => void;
   clearPaidTransfers: () => void;
   updatePlayerPromptPay: (playerId: string, promptpayId: string) => void;
+  updateArchivedPromptPay: (gameId: string, playerId: string, promptpayId: string) => void;
+  confirmArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number) => void;
+  undoArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number) => void;
   /** Advanced tactical snooker rules & governance */
   setFreeBall: (active: boolean) => void;
   foulWithOptions: (opts?: { points?: number; playAgain?: boolean }) => void;
@@ -212,6 +215,24 @@ function pushUndo(st: PersistShape) {
   st.undoStack.push(cloneSnapshot(st));
   if (st.undoStack.length > MAX_HISTORY) st.undoStack.shift();
   st.redoStack = [];
+}
+
+export function migrateGameState(persisted: unknown): PersistShape {
+  const state = persisted as PersistShape;
+  const legacy = state.paidTransfers ?? [];
+  const history = [...(state.history ?? [])];
+  if (!state.session && history[0] && legacy.length) {
+    history[0] = {
+      ...history[0],
+      payments: [...(history[0].payments ?? []), ...legacy.flatMap((key) => {
+        const [fromPlayerId, toPlayerId] = key.split("->");
+        return fromPlayerId && toPlayerId
+          ? [{ fromPlayerId, toPlayerId, amountSatang: null, confirmedAt: null }]
+          : [];
+      })],
+    };
+  }
+  return { ...state, history };
 }
 
 export const useGameStore = create<GameStore>()(
@@ -372,6 +393,12 @@ export const useGameStore = create<GameStore>()(
           frames: st.frames.length,
           totalPoints,
           frameDetails,
+          payments: (st.paidTransfers ?? []).flatMap((key) => {
+            const [fromPlayerId, toPlayerId] = key.split("->");
+            return fromPlayerId && toPlayerId
+              ? [{ fromPlayerId, toPlayerId, amountSatang: null, confirmedAt: null }]
+              : [];
+          }),
         };
         set({
           history: [archived, ...st.history],
@@ -990,6 +1017,36 @@ export const useGameStore = create<GameStore>()(
             p.id === playerId ? { ...p, promptpayId: promptpayId.trim() } : p
           ),
         })),
+      updateArchivedPromptPay: (gameId, playerId, promptpayId) =>
+        set((s) => ({
+          history: s.history.map((game) => game.id !== gameId ? game : {
+            ...game,
+            players: game.players.map((player) => player.id === playerId
+              ? { ...player, promptpayId: promptpayId.trim() } : player),
+          }),
+        })),
+      confirmArchivedPayment: (gameId, fromPlayerId, toPlayerId, amountSatang) =>
+        set((s) => ({
+          history: s.history.map((game) => game.id !== gameId || (game.payments ?? []).some((payment) =>
+            payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId &&
+            payment.amountSatang === amountSatang && !payment.reversedAt) ? game : {
+            ...game,
+            payments: [...(game.payments ?? []).map((payment) =>
+              payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId && !payment.reversedAt
+                ? { ...payment, reversedAt: Date.now() } : payment),
+              { fromPlayerId, toPlayerId, amountSatang, confirmedAt: Date.now() }],
+          }),
+        })),
+      undoArchivedPayment: (gameId, fromPlayerId, toPlayerId, amountSatang) =>
+        set((s) => ({
+          history: s.history.map((game) => game.id !== gameId ? game : {
+            ...game,
+            payments: (game.payments ?? []).map((payment) =>
+              payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId &&
+              payment.amountSatang === amountSatang && !payment.reversedAt
+                ? { ...payment, reversedAt: Date.now() } : payment),
+          }),
+        })),
 
       setFreeBall: (active: boolean) => set({ freeBallActive: active }),
 
@@ -1252,7 +1309,8 @@ export const useGameStore = create<GameStore>()(
         paidTransfers: s.paidTransfers ?? [],
         freeBallActive: s.freeBallActive ?? false,
       }),
-      version: 1,
+      version: 2,
+      migrate: migrateGameState,
     }
   )
 );

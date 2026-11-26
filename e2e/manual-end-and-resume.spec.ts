@@ -6,8 +6,7 @@ test.describe("Manual End Frame & Resume Safety (E2E)", () => {
     await loginAsTestUser(context);
     await context.addInitScript(() => {
       try {
-        localStorage.clear();
-        sessionStorage.clear();
+        if (!sessionStorage.getItem("test-initialized")) { localStorage.setItem("smoke-master-v1", JSON.stringify({ state: { locale: "en" }, version: 2 })); sessionStorage.setItem("test-initialized", "1"); }
       } catch {}
     });
   });

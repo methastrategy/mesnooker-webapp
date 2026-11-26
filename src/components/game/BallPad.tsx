@@ -106,7 +106,7 @@ export function BallPad({
           onScroll={updateScrollHints}
           className="w-full overflow-x-auto no-scrollbar py-0.5"
         >
-          <div className="mx-auto flex w-full max-w-full justify-between sm:justify-center items-center gap-0.5 min-[360px]:gap-1 min-[420px]:gap-2 sm:gap-3 px-0.5">
+          <div className="mx-auto flex w-full max-w-full justify-between sm:justify-center items-center gap-0 min-[420px]:gap-2 sm:gap-3 px-0.5">
             {BALL_ORDER.map((c) => {
               const isLegal = legalSet.has(c);
               const value = ballValues[c];

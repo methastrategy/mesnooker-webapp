@@ -9,13 +9,14 @@ import { Badge, Button } from "@/components/ui";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { formatMoney, formatNumber } from "@/lib/utils";
 import { PromptPayModal } from "./PromptPayModal";
+import { useGameStore } from "@/store/gameStore";
 
 export interface PaymentRecord {
   id: string;
   fromPlayerId: string;
   toPlayerId: string;
   amount: number;
-  status: "paid" | "pending";
+  status: "paid" | "pending" | "review";
 }
 
 /** Settlement panel: who pays whom (minimal transfers), mark paid, PromptPay QR, running balance */
@@ -35,6 +36,7 @@ export function SettlementPanel({
   onUpdatePromptPay?: (playerId: string, promptpayId: string) => void;
 }) {
   const [activePromptPay, setActivePromptPay] = useState<SettlementInstruction | null>(null);
+  const locale = useGameStore((s) => s.locale);
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
 
   const transfers = useMemo(
@@ -87,24 +89,25 @@ export function SettlementPanel({
       <div>
         <div className="mb-2.5 flex items-center justify-between">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-            Settlement Transfers
+            {locale === "th" ? "รายการโอนเงิน" : "Settlement Transfers"}
           </h3>
           {onMarkPaid && (
             <Badge variant={totalOutstanding > 0 ? "gold" : "success"} className="text-xs font-mono font-bold">
-              {totalOutstanding > 0 ? `${formatMoney(totalOutstanding)} outstanding` : "Fully Settled"}
+              {totalOutstanding > 0 ? `${formatMoney(totalOutstanding)} ${locale === "th" ? "ค้างชำระ" : "outstanding"}` : (locale === "th" ? "ชำระครบแล้ว" : "Fully Settled")}
             </Badge>
           )}
         </div>
 
         {transfers.length === 0 ? (
           <div className="rounded-[20px] border border-border/80 bg-card/60 p-6 text-center text-sm font-mono text-muted-foreground backdrop-blur-md">
-            Everything balanced. No outstanding transfers.
+            {locale === "th" ? "ยอดสมดุล ไม่มีรายการโอน" : "Everything balanced. No outstanding transfers."}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
             {transfers.map((t, i) => {
               const key = `${t.fromPlayerId}->${t.toPlayerId}`;
               const paid = paidMap.has(key);
+              const review = payments.some((payment) => payment.id === key && payment.status === "review");
               const fromP = playerMap.get(t.fromPlayerId);
               const toP = playerMap.get(t.toPlayerId);
 
@@ -137,6 +140,7 @@ export function SettlementPanel({
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    {review && <span className="text-xs text-gold">{locale === "th" ? "ตรวจสอบยอดเดิม" : "Review previous payment"}</span>}
                     <span className="rounded-full bg-gold/15 border border-gold/35 px-2 sm:px-3 py-0.5 sm:py-1 font-mono font-bold tabular-nums text-gold text-xs sm:text-sm">
                       {formatMoney(t.amount)}
                     </span>
@@ -163,7 +167,7 @@ export function SettlementPanel({
                         onClick={() => (paid ? onUndoPayment(key) : onMarkPaid(key))}
                       >
                         {paid ? <Check size={14} /> : <CreditCard size={14} />}
-                        <span>{paid ? "Paid" : "Pay"}</span>
+                        <span>{paid ? (locale === "th" ? "จ่ายแล้ว" : "Paid") : (locale === "th" ? "จ่าย" : "Pay")}</span>
                       </Button>
                     )}
                   </div>

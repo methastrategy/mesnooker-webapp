@@ -11,7 +11,7 @@ test.describe("Guest Mode Access & Authentication Gate", () => {
     // 2. Setup page access
     await page.goto("/setup");
     await expect(page).toHaveURL("/setup");
-    await expect(page.getByRole("heading", { name: /new game/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /เริ่มเกมใหม่|new game/i })).toBeVisible();
 
     // 3. Match page access
     await page.goto("/match");

@@ -9,29 +9,48 @@ import { optimizeTransfers } from "@/lib/money";
 import { formatMoney } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 
-const EMPTY_PAID: string[] = [];
-
 export default function SettlementPage() {
   const session = useGameStore((s) => s.session);
-  const latest = useGameStore((s) => s.history[0]);
+  const history = useGameStore((s) => s.history);
   const sessionRunning = useRunningBalance();
-  const paidTransfers = useGameStore((s) => s.paidTransfers ?? EMPTY_PAID);
-  const markTransferPaid = useGameStore((s) => s.markTransferPaid);
-  const undoTransferPayment = useGameStore((s) => s.undoTransferPayment);
-  const updatePlayerPromptPay = useGameStore((s) => s.updatePlayerPromptPay);
+  const confirmPayment = useGameStore((s) => s.confirmArchivedPayment);
+  const undoPayment = useGameStore((s) => s.undoArchivedPayment);
+  const updatePromptPay = useGameStore((s) => s.updateArchivedPromptPay);
   const locale = useGameStore((s) => s.locale);
   const [copyStatus, setCopyStatus] = useState<"idle" | "success" | "error">("idle");
+  const [selectedId, setSelectedId] = useState("");
 
-  const match = session ?? latest;
+  const selected = selectedId ? history.find((game) => game.id === selectedId) : undefined;
+  const currentSession = selected ? null : session;
+  const latest = selected ?? (currentSession ? undefined : history[0]);
+  const match = currentSession ?? latest;
   const players = match?.players ?? [];
-  const balances = session ? sessionRunning : latest?.balances ?? latest?.rawBalances ?? {};
-  const isPreview = session?.status === "live";
-  const paidSet = new Set(isPreview ? [] : paidTransfers);
+  const balances = currentSession ? sessionRunning : latest?.balances ?? latest?.rawBalances ?? {};
+  const isPreview = currentSession?.status === "live";
   const transfers = optimizeTransfers(balances, players);
+  const reviewPayments = !isPreview && latest?.payments?.filter((payment) =>
+    !payment.reversedAt && !transfers.some((transfer) =>
+      transfer.fromPlayerId === payment.fromPlayerId &&
+      transfer.toPlayerId === payment.toPlayerId &&
+      Math.round(transfer.amount * 100) === payment.amountSatang)) || [];
   const payments: PaymentRecord[] = transfers.map((transfer) => {
     const id = transfer.fromPlayerId + "->" + transfer.toPlayerId;
-    return { ...transfer, id, status: paidSet.has(id) ? "paid" : "pending" };
+    const previous = !isPreview && latest?.payments?.findLast((payment) =>
+      payment.fromPlayerId === transfer.fromPlayerId &&
+      payment.toPlayerId === transfer.toPlayerId && !payment.reversedAt);
+    const status = previous
+      ? previous.amountSatang === Math.round(transfer.amount * 100) ? "paid" : "review"
+      : "pending";
+    return { ...transfer, id, status };
   });
+  const paymentAction = (key: string, undo: boolean) => {
+    if (!latest || isPreview) return;
+    const transfer = transfers.find((item) => `${item.fromPlayerId}->${item.toPlayerId}` === key);
+    if (!transfer) return;
+    const args = [latest.id, transfer.fromPlayerId, transfer.toPlayerId, Math.round(transfer.amount * 100)] as const;
+    if (undo) undoPayment(...args);
+    else confirmPayment(...args);
+  };
 
   async function copySummary() {
     const text = transfers.map((transfer) => [
@@ -54,6 +73,15 @@ export default function SettlementPage() {
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t("settlement.title", locale)}</h1>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("settlement.subtitle", locale)}</p>
       </header>
+      {history.length > 0 && (
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {locale === "th" ? "เลือกการแข่งขัน" : "Choose a match"}
+          <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="min-h-11 rounded-lg border border-input bg-card px-3 text-foreground">
+            <option value="">{locale === "th" ? "การแข่งขันปัจจุบันหรือล่าสุด" : "Current or latest match"}</option>
+            {history.map((game) => <option key={game.id} value={game.id}>{new Date(game.endedAt).toLocaleString(locale === "th" ? "th-TH" : "en-GB")} · {game.players.map((player) => player.nickname).join(", ")}</option>)}
+          </select>
+        </label>
+      )}
 
       {!match ? (
         <section className="club-panel rounded-[18px] border p-6 sm:p-8">
@@ -66,14 +94,28 @@ export default function SettlementPage() {
         <section className="club-panel rounded-[18px] border p-4 sm:p-6">
           <h2 className="text-lg font-semibold">{t(isPreview ? "settlement.preview" : "settlement.final", locale)}</h2>
           {isPreview && <p className="mt-1 text-sm leading-relaxed text-gold">{t("settlement.previewHint", locale)}</p>}
+          {reviewPayments.length > 0 && (
+            <div className="mt-3 rounded-xl border border-gold/40 p-3 text-sm text-gold" role="status">
+              <p>{locale === "th" ? "รายการที่เคยยืนยันต้องตรวจสอบยอดอีกครั้ง" : "Review previously confirmed payments"}</p>
+              {reviewPayments.map((payment, index) => (
+                <p key={index}>
+                  {players.find((p) => p.id === payment.fromPlayerId)?.nickname ?? payment.fromPlayerId}
+                  {" → "}
+                  {players.find((p) => p.id === payment.toPlayerId)?.nickname ?? payment.toPlayerId}
+                  {" · "}
+                  {payment.amountSatang === null ? (locale === "th" ? "ไม่ทราบยอดเดิม" : "Previous amount unknown") : formatMoney(payment.amountSatang / 100)}
+                </p>
+              ))}
+            </div>
+          )}
           <div className="mt-4">
             <SettlementPanel
               runningBalance={balances}
               players={players}
               payments={payments}
-              onMarkPaid={isPreview ? undefined : markTransferPaid}
-              onUndoPayment={isPreview ? undefined : undoTransferPayment}
-              onUpdatePromptPay={isPreview ? undefined : updatePlayerPromptPay}
+              onMarkPaid={isPreview || !latest ? undefined : (key) => paymentAction(key, false)}
+              onUndoPayment={isPreview || !latest ? undefined : (key) => paymentAction(key, true)}
+              onUpdatePromptPay={isPreview || !latest ? undefined : (playerId, value) => updatePromptPay(latest.id, playerId, value)}
             />
           </div>
           {!isPreview && transfers.length > 0 && (

@@ -123,6 +123,14 @@ export interface SessionSummary {
 
 export type MoneyRateUnit = "point" | "ball";
 
+export interface ArchivedPayment {
+  fromPlayerId: string;
+  toPlayerId: string;
+  amountSatang: number | null;
+  confirmedAt: number | null;
+  reversedAt?: number;
+}
+
 /** A finished game archived into history with its final money result. */
 export interface ArchivedGame {
   id: string;
@@ -140,6 +148,7 @@ export interface ArchivedGame {
   balances: Record<string, number>;
   frames: number;
   totalPoints: number;
+  payments?: ArchivedPayment[];
   /** per-frame analytics snapshot, captured when the session was archived.
    *  Optional so older archived games (which predate frame details) still
    *  render; when absent the History detail view falls back to the session

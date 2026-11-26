@@ -6,8 +6,7 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     await loginAsTestUser(context);
     await context.addInitScript(() => {
       try {
-        localStorage.clear();
-        sessionStorage.clear();
+        if (!sessionStorage.getItem("test-initialized")) { localStorage.setItem("smoke-master-v1", JSON.stringify({ state: { locale: "en" }, version: 2 })); sessionStorage.setItem("test-initialized", "1"); }
       } catch {}
     });
   });
@@ -34,12 +33,12 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     // Proceed to Step 2
     await page.getByRole("button", { name: /proceed to players & rate/i }).click();
 
-    // Check player bump buttons touch target size (>= 36px)
-    const addPlayerBtn = page.getByLabel("Add player");
+    // Check player bump buttons touch target size (>= 44px)
+    const addPlayerBtn = page.getByLabel("Increase player count");
     const bumpBox = await addPlayerBtn.boundingBox();
     expect(bumpBox).not.toBeNull();
-    expect(bumpBox!.height).toBeGreaterThanOrEqual(36);
-    expect(bumpBox!.width).toBeGreaterThanOrEqual(36);
+    expect(bumpBox!.height).toBeGreaterThanOrEqual(44);
+    expect(bumpBox!.width).toBeGreaterThanOrEqual(44);
 
     // Setup a standard 2-player match
     await page.getByRole("button", { name: /start match session/i }).click();
@@ -148,10 +147,10 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     await page.getByRole("button", { name: /proceed to players & rate/i }).click();
 
     // Add 2 more players to make it 4 players
-    const addPlayerBtn = page.getByLabel("Add player");
+    const addPlayerBtn = page.getByLabel("Increase player count");
     await addPlayerBtn.click();
     await addPlayerBtn.click();
-    await expect(page.getByText("Players Roster (4)")).toBeVisible();
+    await expect(page.getByPlaceholder("Player 4")).toBeVisible();
 
     // Fill nicknames
     await page.getByPlaceholder("Player 1").fill("Metha_Pro");
@@ -210,6 +209,7 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     await page.addInitScript(() => {
       const state = {
         state: {
+          locale: "en",
           history: [
             {
               id: "archived-e2e-settlement",

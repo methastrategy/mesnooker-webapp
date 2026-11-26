@@ -9,30 +9,7 @@ export function runPreE2E() {
   }
   process.env.PRE_E2E_RAN = "1";
 
-  const port = process.env.PORT || "3005";
-
-  // 1. Terminate leftover processes listening on port
-  try {
-    if (process.platform === "win32") {
-      const stdout = execSync(`netstat -ano | findstr :${port}`, { encoding: "utf-8" });
-      for (const line of stdout.split("\n")) {
-        if (line.includes("LISTENING")) {
-          const parts = line.trim().split(/\s+/);
-          const pid = parts[parts.length - 1];
-          if (pid && pid !== "0" && pid !== String(process.pid)) {
-            try {
-              console.log(`[pre-e2e] Freeing port ${port} by terminating PID ${pid}`);
-              execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-            } catch {}
-          }
-        }
-      }
-    } else {
-      execSync(`lsof -ti :${port} | xargs kill -9 2>/dev/null || true`);
-    }
-  } catch {}
-
-  // 2. Ensure Next.js production build exists
+  // Ensure Next.js production build exists. Playwright reports an occupied port.
   const buildIdPath = path.join(process.cwd(), ".next", "BUILD_ID");
   if (!fs.existsSync(buildIdPath)) {
     console.log("[pre-e2e] No Next.js production build found. Running 'npm run build'...");

@@ -5,18 +5,11 @@ import { hashPassword } from "@/lib/auth/password";
 import { initAuthDb, findUserByUsername, createUser, hasAuthDb } from "@/lib/auth/db";
 import { signSession, SESSION_COOKIE, SESSION_TTL_DAYS } from "@/lib/auth/session";
 import { normalizeUsername, validUsername, validPassword } from "@/lib/auth/validate";
-import { isLocked, checkRateLimit } from "@/lib/auth/ratelimit";
+import { consumeAuthLimit } from "@/lib/auth/shared-rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  if (isLocked(req)) {
-    return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
-  }
-  const rl = checkRateLimit(req, "signup", 10, 10 * 60 * 1000);
-  if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many sign-up requests. Please try again later." }, { status: 429 });
-  }
   let body: unknown;
   try {
     body = await req.json();
@@ -48,10 +41,22 @@ export async function POST(req: NextRequest) {
   if (!hasAuthDb()) {
     return NextResponse.json({ error: "Sign up is unavailable right now (database offline)." }, { status: 503 });
   }
+  try {
+    if (!(await consumeAuthLimit(req, "signup"))) {
+      return NextResponse.json({ error: "Too many sign-up requests. Please try again later." }, { status: 429 });
+    }
+  } catch {
+    return NextResponse.json({ error: "Sign up is unavailable right now." }, { status: 503 });
+  }
 
   const un = normalizeUsername(identifier);
-  await initAuthDb();
-  const existing = await findUserByUsername(un);
+  let existing;
+  try {
+    await initAuthDb();
+    existing = await findUserByUsername(un);
+  } catch {
+    return NextResponse.json({ error: "Sign up is unavailable right now." }, { status: 503 });
+  }
   if (existing) {
     return NextResponse.json({ error: "Username already taken. Please choose another or sign in." }, { status: 409 });
   }

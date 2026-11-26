@@ -10,8 +10,7 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     // Ensure clean local state on all page loads
     await context.addInitScript(() => {
       try {
-        localStorage.clear();
-        sessionStorage.clear();
+        if (!sessionStorage.getItem("test-initialized")) { localStorage.setItem("smoke-master-v1", JSON.stringify({ state: { locale: "en" }, version: 2 })); sessionStorage.setItem("test-initialized", "1"); }
       } catch {}
     });
   });
@@ -24,11 +23,11 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await expect(page).toHaveURL("/setup");
 
     // Verify Wizard Step 1: The Table
-    await expect(page.getByRole("heading", { name: /configure match/i })).toBeVisible();
-    await expect(page.getByText(/Step 1 of 2/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /new game/i })).toBeVisible();
+    await expect(page.getByText(/Step 1: Choose scoring/i)).toBeVisible();
 
     // Select Point Count Standard mode (1-7 pts, Foul −4)
-    const pointModeBtn = page.getByRole("button", { name: /Point Count \(1-7 pts\)/i });
+    const pointModeBtn = page.getByRole("button", { name: /Point Count Standard/i });
     await expect(pointModeBtn).toBeVisible();
     await pointModeBtn.click();
 
@@ -42,13 +41,13 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await proceedBtn.click();
 
     // Verify Wizard Step 2: Players & Rate
-    await expect(page.getByText(/Step 2 of 2/i)).toBeVisible();
+    await expect(page.getByText(/Step 2: Set per-unit/i)).toBeVisible();
 
     // Increase rate to ฿2 / point
-    const increaseRateBtn = page.getByLabel("Increase rate");
+    const increaseRateBtn = page.getByLabel("Increase stake rate");
     await increaseRateBtn.click();
     await increaseRateBtn.click(); // +0.5 twice = ฿2 / point
-    await expect(page.getByText(/฿2/i)).toBeVisible();
+    await expect(page.locator("span").getByText("฿2", { exact: true })).toBeVisible();
 
     // Set custom player names
     const p1Input = page.getByPlaceholder("Player 1");
@@ -258,6 +257,6 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await startNewGameBtn.click();
 
     // Verify clean reset: landing screen renders with setup wizard
-    await expect(page.getByRole("heading", { name: /configure match/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /new game/i })).toBeVisible();
   });
 });

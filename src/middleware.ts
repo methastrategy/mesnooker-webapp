@@ -8,10 +8,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 
-function redirectUrl(pathAndQuery: string, req: NextRequest): URL {
-  const host = req.headers.get("host") || req.nextUrl.host;
-  const proto = req.headers.get("x-forwarded-proto") || req.nextUrl.protocol.replace(":", "") || "http";
-  return new URL(pathAndQuery, `${proto}://${host}`);
+function redirectWithinOrigin(pathAndQuery: string, req: NextRequest) {
+  const destination = new URL(req.url);
+  destination.host = req.headers.get("host") || destination.host;
+  return NextResponse.redirect(new URL(pathAndQuery, destination));
 }
 
 export default async function middleware(req: NextRequest) {
@@ -34,7 +34,7 @@ export default async function middleware(req: NextRequest) {
   if (pathname === "/login") {
     const token = req.cookies.get(SESSION_COOKIE)?.value;
     if (token && (await verifySession(token))) {
-      return NextResponse.redirect(redirectUrl("/", req));
+      return redirectWithinOrigin("/", req);
     }
     return NextResponse.next();
   }
@@ -45,7 +45,7 @@ export default async function middleware(req: NextRequest) {
   }
 
   if (pathname === "/match" && req.nextUrl.searchParams.get("tab") === "history") {
-    return NextResponse.redirect(redirectUrl("/history", req));
+    return redirectWithinOrigin("/history", req);
   }
 
   // Guest Mode: Allow instant access to all core companion pages
@@ -66,7 +66,7 @@ export default async function middleware(req: NextRequest) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
     const nextParam = encodeURIComponent(req.nextUrl.pathname + req.nextUrl.search);
-    return NextResponse.redirect(redirectUrl(`/login?next=${nextParam}`, req));
+    return redirectWithinOrigin(`/login?next=${nextParam}`, req);
   }
 
   return NextResponse.next();

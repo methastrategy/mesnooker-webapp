@@ -15,6 +15,7 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
       sessionStorage.clear();
     });
     await page.reload();
+    await page.getByRole("button", { name: "เปลี่ยนภาษาเป็นอังกฤษ" }).click();
 
     // 2. Setup and start a real match session
     await expect(page).toHaveURL("/setup");
@@ -38,14 +39,14 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
     await expect(page.getByRole("heading", { name: /frame 1 complete/i })).toBeVisible();
 
     // 3. Navigate to settlement via client-side link
-    const settlementNav = page.getByRole("link", { name: "เคลียร์เงิน" });
-    await settlementNav.click();
+    await page.getByRole("button", { name: /end session.*settle/i }).click();
+    await page.goto("/settlement");
     await expect(page).toHaveURL("/settlement");
-    await expect(page.getByRole("heading", { name: /table settlement matrix/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /table settlement/i })).toBeVisible();
 
     // Verify transfer row exists between Player 2 and Metha
-    await expect(page.getByText("Metha", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("Player 2", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("Metha", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Player 2", { exact: true }).first()).toBeVisible();
 
     // 4. Find and click PromptPay QR button on the transfer row
     const qrBtn = page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย");
@@ -54,15 +55,15 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
 
     // 5. Modal should open asking for recipient's (Metha's) PromptPay ID
     await expect(page.getByText(/PromptPay/i).first()).toBeVisible();
-    await expect(page.getByText(/พร้อมเพย์ สแกนจ่าย/i)).toBeVisible();
-    await expect(page.getByText(/ระบุเบอร์พร้อมเพย์ ของ Metha/i)).toBeVisible();
+    await expect(page.getByText(/scan to pay/i)).toBeVisible();
+    await expect(page.getByText(/PromptPay ID for Metha/i)).toBeVisible();
 
     // 6. Fill in mobile number and submit
     const input = page.locator("input[type='tel']");
     await expect(input).toBeVisible();
     await input.fill("081-234-5678");
 
-    const submitQrBtn = page.getByRole("button", { name: /สร้าง QR โค้ด/i });
+    const submitQrBtn = page.getByRole("button", { name: /create QR code/i });
     await submitQrBtn.click();
 
     // 7. QR Code image should be generated and displayed
@@ -75,13 +76,13 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
     await expect(page.getByText("081-234-5678")).toBeVisible();
 
     // 9. Click "ยืนยันว่าจ่ายแล้ว (Mark as Paid)"
-    const markPaidBtn = page.getByRole("button", { name: /ยืนยันว่าจ่ายแล้ว/i });
+    const markPaidBtn = page.getByRole("button", { name: /confirm payment/i });
     await expect(markPaidBtn).toBeVisible();
     await markPaidBtn.click();
 
     // 10. Modal closes and transfer row reflects Paid state
     await expect(page.locator("img[alt='PromptPay QR Code']")).not.toBeVisible();
     await expect(page.getByRole("button", { name: /paid/i }).first()).toBeVisible();
-    await expect(page.getByText("All Settled", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fully Settled", { exact: true })).toBeVisible();
   });
 });
