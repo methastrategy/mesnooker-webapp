@@ -159,7 +159,7 @@ function SettingsContent() {
       )
     ) {
       try {
-        localStorage.clear();
+        useGameStore.persist.clearStorage();
       } catch {}
       window.location.href = "/";
     }

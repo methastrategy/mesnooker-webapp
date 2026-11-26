@@ -17,10 +17,8 @@ import type { ArchivedGame } from "@/types";
  */
 export function FramePauseSummary({
   onFinish,
-  onResume,
 }: {
   onFinish: (a: ArchivedGame) => void;
-  onResume?: () => void;
 }) {
   const running = useRunningBalance();
   const players = useGameStore((s) => s.players);
@@ -46,9 +44,10 @@ export function FramePauseSummary({
   );
   const frameTotal = players.reduce((s, p) => s + (frame.scores[p.id] ?? 0), 0);
   const maxScore = Math.max(...players.map((x) => frame.scores[x.id] ?? 0));
-  const winnerIds = players
+  const scoreLeaders = players
     .filter((p) => (frame.scores[p.id] ?? 0) === maxScore)
     .map((p) => p.id);
+  const winnerIds = frame.winnerId ? [frame.winnerId] : scoreLeaders;
   const isTie = winnerIds.length > 1;
   const frameWinner = winnerIds.length === 1 ? players.find((p) => p.id === winnerIds[0]) : null;
   const tiedWinners = isTie ? players.filter((p) => winnerIds.includes(p.id)) : [];
@@ -68,16 +67,6 @@ export function FramePauseSummary({
     // Ensure the designated opener is stored before newFrame runs
     setNextFrameOpener(activeOpenerIdx);
     newFrame();
-  };
-
-  const handleResume = () => {
-    resumeFrame();
-    if (onResume) onResume();
-  };
-
-  const handleRespotBlack = () => {
-    respotBlack();
-    if (onResume) onResume();
   };
 
   const endSession = () => {
@@ -125,18 +114,16 @@ export function FramePauseSummary({
         </div>
 
         <div className="flex items-center gap-2">
-          {onResume && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleResume}
-              className="rounded-full text-xs font-mono gap-1.5 border-border/80 hover:border-primary/50"
-              title="Resume unfinished frame if ended accidentally"
-            >
-              <RotateCcw size={12} />
-              <span>Resume Frame</span>
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={resumeFrame}
+            className="min-h-11 rounded-full gap-1.5 border-border/80 text-xs font-mono hover:border-primary/50"
+            title="Resume unfinished frame if ended accidentally"
+          >
+            <RotateCcw size={12} />
+            <span>Resume Frame</span>
+          </Button>
           <Badge variant="gold" className="text-xs px-3 py-1 font-mono font-bold">
             {frames.length} Frame{frames.length > 1 ? "s" : ""} Played
           </Badge>
@@ -252,7 +239,7 @@ export function FramePauseSummary({
           </div>
           <Button
             variant="gold"
-            onClick={handleRespotBlack}
+            onClick={respotBlack}
             className="w-full sm:w-auto h-11 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-stone-950 font-black uppercase tracking-wider text-xs shadow-md hover:brightness-110 shrink-0 cursor-pointer"
           >
             🎱 เริ่มชิงดำ (Respot Black)

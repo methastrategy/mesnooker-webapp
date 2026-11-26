@@ -675,7 +675,7 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const n = st.players.length;
         const f = st.frames[st.frames.length - 1];
-        if (!n || !f) return;
+        if (!n || !f || f.endedAt) return;
         pushUndo(st);
         const scorer = st.players[st.shooterIndex];
         // Record an end_turn event so the break engine knows this visit is over.

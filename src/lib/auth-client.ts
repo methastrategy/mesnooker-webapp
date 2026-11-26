@@ -89,7 +89,7 @@ export function getSafeRedirectUrl(next: string | null): string {
   try {
     const parsed = new URL(next, "http://localhost");
     if (parsed.origin !== "http://localhost") return "/";
-    if (parsed.pathname === "/login") return "/";
+    if (parsed.pathname === "/login" || parsed.pathname.startsWith("//")) return "/";
     return parsed.pathname + parsed.search + parsed.hash;
   } catch {
     return "/";

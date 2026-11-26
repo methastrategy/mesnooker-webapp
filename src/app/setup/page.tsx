@@ -21,12 +21,13 @@ export default function SetupPage() {
     }
   }, [session, router]);
 
+  if (session?.status === "live") return null;
+
   return (
     <div className="mx-auto w-full max-w-2xl py-1 sm:py-3">
       <NewSession
-        onStart={(o) => {
-          startSession(o);
-          router.push("/match");
+        onStart={(options) => {
+          if (useGameStore.getState().session?.status !== "live") startSession(options);
         }}
       />
     </div>

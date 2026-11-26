@@ -22,6 +22,7 @@ import { useGameStore } from "@/store/gameStore";
 import type { GameMode, MoneyRateUnit, Player } from "@/types";
 import { uid, cn } from "@/lib/utils";
 import { shuffleRoster } from "@/lib/roster";
+import { t } from "@/lib/i18n";
 
 const RATE_PRESETS = [1, 2, 5, 10, 20, 50];
 
@@ -125,13 +126,13 @@ export function NewSession({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card/90 p-4 sm:p-6 md:p-7 shadow-xs select-none flex flex-col gap-5">
+    <div className="club-panel relative flex flex-col gap-5 rounded-[20px] border p-4 sm:p-6 md:p-7">
       {/* Top Header & Step Tracker */}
       <div className="flex flex-col gap-3 pb-3 border-b border-border/70">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground font-heading">
-              {locale === "th" ? "ตั้งค่าการแข่งขัน" : "Match Configuration"}
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {t("setup.title", locale)}
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5">
               {step === 0
@@ -144,11 +145,6 @@ export function NewSession({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-surface/80 px-2.5 py-1 text-xs font-mono font-bold text-foreground">
-            <span className="text-primary">{step + 1}</span>
-            <span className="text-muted-foreground">/</span>
-            <span>2</span>
-          </div>
         </div>
 
         {/* 2-Step Segmented Navigation */}
@@ -163,8 +159,9 @@ export function NewSession({
                 key={s.id}
                 type="button"
                 onClick={() => setStep(i as 0 | 1)}
+                aria-current={isActive ? "step" : undefined}
                 className={cn(
-                  "flex items-center justify-center gap-2 rounded-lg py-2 px-3 text-xs font-semibold transition-all cursor-pointer",
+                  "flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold transition-colors cursor-pointer sm:px-3",
                   isActive
                     ? "bg-card text-primary font-bold shadow-xs border border-primary/30"
                     : isDone
@@ -497,13 +494,14 @@ export function NewSession({
                   <div className="relative flex-1 min-w-0 flex items-center gap-1.5">
                     <input
                       value={n}
+                      aria-label={locale === "th" ? "ชื่อผู้เล่น " + (i + 1) : "Player " + (i + 1)}
                       onChange={(e) => {
                         const next = [...names];
                         next[i] = e.target.value;
                         setNames(next);
                       }}
                       placeholder={`Player ${i + 1}`}
-                      className="h-9 min-w-0 flex-1 rounded-lg border border-border/70 bg-surface/90 px-3 text-xs sm:text-sm font-semibold text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-primary/60 transition-colors"
+                      className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-surface/90 px-3 text-base font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary/60 transition-colors"
                     />
 
                     {i === 0 && (
@@ -557,7 +555,7 @@ export function NewSession({
               type="button"
               onClick={start}
               disabled={count < 2}
-              className="flex-1 h-12 sm:h-13 px-4 sm:px-6 rounded-xl border border-primary/60 bg-primary text-primary-foreground font-black text-sm sm:text-base flex items-center justify-between shadow-xs hover:bg-primary-hover active:scale-[0.985] active:translate-y-[1px] transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className="club-primary flex h-12 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-sm font-bold disabled:pointer-events-none disabled:opacity-40 sm:h-13 sm:px-6 sm:text-base"
               aria-label="Start match session"
             >
               <div className="flex items-center gap-2">
@@ -567,7 +565,7 @@ export function NewSession({
                 </span>
               </div>
 
-              <span className="px-2.5 py-0.5 rounded-lg bg-black/20 text-primary-foreground font-mono font-bold text-xs border border-black/15 tabular-nums shrink-0">
+              <span className="shrink-0 rounded-lg border border-black/15 bg-black/10 px-2 py-0.5 text-xs font-bold tabular-nums">
                 {count} {locale === "th" ? "ผู้เล่น" : "Players"}
               </span>
             </button>

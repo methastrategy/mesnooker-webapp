@@ -22,13 +22,16 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
   const { username, email, password } = body as { username?: string; email?: string; password?: string };
   const identifier = username ?? email;
   if (
     typeof identifier !== "string" ||
     (!validUsername(identifier) && !validEmail(identifier)) ||
     typeof password !== "string" ||
-    !password
+    !password || password.length > 72
   ) {
     return NextResponse.json({ error: "Enter a valid username and password." }, { status: 400 });
   }

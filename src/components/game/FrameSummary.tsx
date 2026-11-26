@@ -314,7 +314,7 @@ export function FrameCompleteSummary({
           <span>Start New Game</span>
         </Button>
         <Link
-          href="/match?tab=history"
+          href="/history"
           className="inline-flex items-center justify-center h-12 px-6 rounded-full border border-border/80 bg-card hover:bg-surface text-sm font-semibold transition-all text-center"
         >
           View Full Ledger & History

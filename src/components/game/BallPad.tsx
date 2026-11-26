@@ -51,7 +51,7 @@ export function BallPad({
   }
   const legalSet = new Set(legal);
   return (
-    <div className="relative mx-auto w-full max-w-3xl rounded-[20px] sm:rounded-[22px] border border-primary/20 bg-surface/85 backdrop-blur-xl shadow-lg p-1.5 min-[380px]:p-2.5 sm:p-4 ring-1 ring-white/5 select-none">
+    <div className="relative mx-auto w-full max-w-3xl select-none rounded-[18px] border border-[#446451] bg-[#132a1c] p-1.5 min-[380px]:p-2.5 sm:p-4">
       {clearingColours ? (
         /* Pro HUD Clear Rack Tracker */
         <div className="relative mb-2 flex items-center justify-center gap-1.5 sm:gap-3 rounded-full bg-card/70 border border-border/60 p-1.5 shadow-inner">

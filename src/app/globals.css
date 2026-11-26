@@ -39,15 +39,29 @@
   --color-neg-soft: rgba(239, 68, 68, 0.14);
   --color-rail: #0f1013;
 
-  --font-heading: var(--font-heading), "Geist Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
-  --font-sans: var(--font-sans), "Geist Sans", "Plus Jakarta Sans", "Inter Variable", "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  --font-mono: var(--font-mono), "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
   --breakpoint-xs: 380px;
+}
+
+@theme inline {
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card-foreground: var(--card-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --font-heading: var(--app-sans);
+  --font-sans: var(--app-sans);
+  --font-mono: var(--font-app-mono), var(--font-app-thai), ui-monospace, monospace;
 }
 
 :root {
   color-scheme: dark;
-  --font-heading: var(--font-heading), "Geist Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --app-sans: var(--font-app-latin), var(--font-app-thai), system-ui, sans-serif;
   --background: #08090a;
   --foreground: #f0f3f6;
   --card: #131418;
@@ -194,32 +208,33 @@
   --gold: #f59e0b;
 }
 
-/* `mono` maps to the Calibrated Warm Terracotta Pro Glass (default DNA). */
+:root:not([data-theme]),
 [data-theme="mono"] {
-  --color-background: #08090a;
-  --color-surface: #0f1013;
-  --color-card: #131418;
-  --color-card-solid: #191b22;
-  --color-primary: #10b981;
-  --color-primary-hover: #059669;
-  --color-secondary: #16181f;
-  --color-gold: #f59e0b;
-  --color-danger: #ef4444;
-  --color-info: #06b6d4;
-  --color-muted: #8b949e;
-  --color-foreground: #f0f3f6;
-  --color-line: rgba(255, 255, 255, 0.08);
-  --color-violation: #f59e0b;
-  --background: #08090a;
-  --foreground: #f0f3f6;
-  --card: #131418;
-  --primary: #10b981;
-  --primary-foreground: #042f1e;
-  --accent-on-primary: #042f1e;
-  --muted-foreground: #8b949e;
-  --border: rgba(255, 255, 255, 0.08);
-  --ring: #10b981;
-  --gold: #f59e0b;
+  --color-background: #101510;
+  --color-surface: #162018;
+  --color-card: #19241c;
+  --color-card-solid: #202d23;
+  --color-primary: #b4d9ad;
+  --color-primary-hover: #c9e6bf;
+  --color-secondary: #25352a;
+  --color-gold: #e8c88a;
+  --color-muted: #acb9ad;
+  --color-foreground: #f3f3ea;
+  --background: var(--color-background);
+  --foreground: var(--color-foreground);
+  --card: var(--color-card);
+  --card-solid: var(--color-card-solid);
+  --popover: var(--color-card-solid);
+  --primary: var(--color-primary);
+  --primary-foreground: #142016;
+  --accent: var(--primary);
+  --accent-foreground: var(--primary-foreground);
+  --accent-on-primary: var(--primary-foreground);
+  --muted-foreground: var(--color-muted);
+  --border: #38463a;
+  --input: #566556;
+  --ring: #e8c88a;
+  --gold: var(--color-gold);
 }
 
 * {
@@ -227,7 +242,6 @@
 }
 
 html {
-  scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;
   scrollbar-gutter: stable;
 }
@@ -249,17 +263,94 @@ html {
 }
 
 .font-heading {
-  font-family: var(--font-heading);
+  font-family: var(--app-sans);
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
+  font-family: var(--app-sans);
   font-feature-settings: "calt", "kern", "liga", "ss03";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overscroll-behavior-y: none;
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.club-header {
+  background: var(--background);
+  border-color: var(--border);
+}
+
+.club-brand-mark {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.club-nav-link {
+  color: var(--muted-foreground);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.club-nav-link:hover,
+.club-nav-link[aria-current="page"] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.club-panel {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.club-score {
+  border-inline-start-color: var(--primary);
+}
+
+.club-hero-photo::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to top, #101e17 0%, transparent 38%);
+}
+
+@media (min-width: 64rem) {
+  .club-hero-photo::after {
+    background: linear-gradient(to right, #101e17 0%, transparent 30%);
+  }
+}
+
+.club-primary {
+  background: #e8c88a;
+  color: #201b10;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.club-primary:hover {
+  background: #f3daa9;
+}
+
+.club-primary:active {
+  transform: translateY(1px);
+}
+
+.club-amount {
+  background: var(--background);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.club-amount:hover,
+.club-amount[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
 }
 
 /* Safe area insets for iPhone (Dynamic Island) */

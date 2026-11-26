@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
+  History,
   Timer,
   BarChart3,
   Settings,
@@ -63,115 +64,67 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   },
 ];
 
-/**
- * Top Floating Island Command Dock — Pro Command HUD Architecture
- * Replaces fixed left sidebar with a panoramic floating dock centered at top.
- */
-export function TopDockNav() {
+
+const MAIN_ROUTES = [
+  { href: "/match", label: "nav.match", short: "nav.matchShort", icon: Timer },
+  { href: "/settlement", label: "nav.settlement", short: "nav.settlement", icon: Coins },
+  { href: "/history", label: "nav.history", short: "nav.historyShort", icon: History },
+  { href: "/stats", label: "nav.stats", short: "nav.stats", icon: BarChart3 },
+] as const;
+
+export function TopDockNav({ focused = false }: { focused?: boolean }) {
   const pathname = usePathname();
   const locale = useGameStore((s) => s.locale);
   const setLocale = useGameStore((s) => s.setLocale);
-
-  const NAV_ITEMS = [
-    { href: "/match", label: t("nav.match", locale), icon: Timer },
-    { href: "/settlement", label: t("nav.settlement", locale), icon: Coins },
-    { href: "/stats", label: t("nav.stats", locale), icon: BarChart3 },
-  ];
-
-  const isSettings = pathname.startsWith("/settings");
+  const isSettings = pathname === "/settings";
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/85 backdrop-blur-xl transition-all pt-safe">
-      <div className="mx-auto flex h-14 sm:h-16 landscape:h-11 max-w-6xl 2xl:max-w-7xl items-center justify-between gap-1 sm:gap-4 px-2 sm:px-6">
-        
-        {/* Brand Zone: Squircle Icon + Name + HUD Badge */}
-        <Link href="/" className="flex items-center gap-1.5 sm:gap-2 group select-none shrink-0" title="Mesnooker Home">
-          <div className="relative flex h-8 w-8 sm:h-10 sm:w-10 landscape:h-7 landscape:w-7 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/30 group-hover:border-primary/60 transition-colors shadow-xs">
-            <Crosshair size={18} className="text-primary transition-transform duration-200 group-hover:rotate-45" />
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="hidden min-[380px]:inline text-xs sm:text-sm font-black tracking-tight text-foreground font-mono">
-                MESNOOKER
-              </span>
-              <span className="inline min-[380px]:hidden text-xs font-black tracking-tight text-foreground font-mono">
-                ME
-              </span>
-              <span className="hidden xs:inline-flex rounded-full bg-primary/20 border border-primary/35 px-1.5 py-0.2 text-[9px] font-mono font-bold text-primary tracking-widest uppercase">
-                PRO
-              </span>
-            </div>
-          </div>
+    <header className="club-header sticky top-0 z-40 shrink-0 border-b pt-safe">
+      <div className={cn(
+        "mx-auto flex h-14 max-w-[79rem] items-center justify-between gap-2 px-3 sm:px-6 md:h-16",
+        focused && "[@media(max-height:500px)]:h-11"
+      )}>
+        <Link href="/" aria-label={"meSnooker · " + t("nav.home", locale)} className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg" aria-current={pathname === "/" ? "page" : undefined}>
+          <span className="club-brand-mark grid size-8 place-items-center rounded-full" aria-hidden="true">
+            <Crosshair size={17} />
+          </span>
+          <span className="text-[15px] font-extrabold tracking-tight sm:text-lg">me<span className="text-primary">Snooker</span></span>
         </Link>
 
-        {/* Center Zone: Segmented Pill Navigation */}
-        <nav
-          aria-label="Main Navigation"
-          className="flex items-center gap-1 sm:gap-1.5 rounded-full border border-border/80 bg-surface/90 p-1 sm:p-1.5 shadow-md backdrop-blur-xl ring-1 ring-white/[0.04]"
-        >
-          {NAV_ITEMS.map((item) => {
-            const active =
-              item.href === "/match"
-                ? pathname === "/match"
-                : pathname === item.href || pathname.startsWith(item.href);
-
+        <nav aria-label={t("nav.primary", locale)} className="hidden items-center gap-1 md:flex">
+          {MAIN_ROUTES.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href || (href === "/match" && pathname === "/setup");
             return (
-              <Link key={item.href} href={item.href} className="relative group">
-                <span
-                  className={cn(
-                    "relative z-10 flex items-center gap-1.5 sm:gap-2 rounded-full px-3 sm:px-5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold transition-all duration-150 select-none min-h-[38px] sm:min-h-[44px] landscape:min-h-[32px] landscape:py-1",
-                    active ? "text-primary font-bold" : "text-foreground/75 hover:text-foreground hover:bg-white/[0.04]"
-                  )}
-                >
-                  <item.icon
-                    size={17}
-                    className={cn(
-                      "transition-colors shrink-0",
-                      active ? "text-primary stroke-[2.2]" : "text-muted-foreground group-hover:text-foreground stroke-[1.8]"
-                    )}
-                  />
-                  <span className="hidden sm:inline tracking-tight">{item.label}</span>
-                </span>
-                {active && (
-                  <motion.span
-                    layoutId="topdock-active-pill"
-                    className="absolute inset-0 z-0 rounded-full bg-primary/15 border border-primary/30 shadow-[0_1px_8px_rgba(16,185,129,0.15),inset_0_1px_0_rgba(255,255,255,0.08)]"
-                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  />
-                )}
+              <Link key={href} href={href} aria-current={active ? "page" : undefined} className="club-nav-link flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold lg:px-3.5">
+                <Icon size={16} aria-hidden="true" />
+                {t(label, locale)}
               </Link>
             );
           })}
         </nav>
 
-        {/* Right Zone: Language + Settings Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Language Toggle Pill */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {focused && (
+            <Link href="/history" aria-label={t("nav.history", locale)} className="club-nav-link grid size-11 place-items-center rounded-lg md:hidden">
+              <History size={18} aria-hidden="true" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setLocale(locale === "th" ? "en" : "th")}
-            aria-label="Switch Language TH/EN"
-            className="flex items-center gap-1 sm:gap-2 rounded-full border border-border/80 bg-surface/85 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-mono font-semibold transition-all hover:border-primary/40 hover:bg-surface active:scale-[0.97] cursor-pointer shadow-xs min-h-[38px] sm:min-h-[44px] landscape:min-h-[32px] landscape:py-1"
+            aria-label={t("nav.language", locale)}
+            className="club-nav-link flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-bold"
           >
-            <Globe size={14} className="text-primary" />
-            <span className={locale === "th" ? "text-primary font-bold" : "text-muted-foreground"}>TH</span>
-            <span className="text-border text-[10px]">/</span>
-            <span className={locale === "en" ? "text-primary font-bold" : "text-muted-foreground"}>EN</span>
+            <Globe size={15} aria-hidden="true" />
+            {locale.toUpperCase()}
           </button>
-
-          {/* Settings Trigger Link */}
           <Link
             href="/settings"
-            aria-label="Settings"
-            className={cn(
-              "flex h-9 w-9 sm:h-11 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-full border text-xs sm:text-sm font-semibold transition-all shadow-xs active:scale-[0.97] min-h-[38px] sm:min-h-[44px] landscape:min-h-[32px]",
-              isSettings
-                ? "border-primary/40 bg-primary/15 text-primary font-bold ring-1 ring-primary/30 shadow-[0_1px_8px_rgba(16,185,129,0.15)]"
-                : "border-border/80 bg-surface/85 text-foreground/70 hover:text-foreground hover:border-primary/30"
-            )}
+            aria-label={t("nav.settings", locale)}
+            aria-current={isSettings ? "page" : undefined}
+            className="club-nav-link grid size-11 place-items-center rounded-lg"
           >
-            <Settings size={15} className={isSettings ? "text-primary" : "text-muted-foreground"} />
-            <span className="hidden sm:inline">{t("nav.settings", locale)}</span>
+            <Settings size={18} aria-hidden="true" />
           </Link>
         </div>
       </div>
@@ -221,55 +174,25 @@ export function Sidebar() {
   return null;
 }
 
-/** Mobile bottom navigation bar with balanced touch targets and localized labels */
+
+/** Mobile navigation keeps the main workflows within thumb reach. */
 export function BottomNav() {
   const pathname = usePathname();
   const locale = useGameStore((s) => s.locale);
-
-  const NAV_BOTTOM = [
-    { href: "/match", label: t("nav.match", locale), icon: Timer },
-    { href: "/settlement", label: t("nav.settlement", locale), icon: Coins },
-    { href: "/stats", label: t("nav.stats", locale), icon: BarChart3 },
-    { href: "/settings", label: t("nav.settings", locale), icon: Settings },
-  ];
-
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-surface/95 pb-safe backdrop-blur-xl md:hidden shadow-lg">
-      <div className="mx-auto flex max-w-md items-center justify-around px-2 py-1.5 sm:py-2">
-        {NAV_BOTTOM.map((item) => {
-          const active =
-            item.href === "/match"
-              ? pathname === "/match"
-              : pathname === item.href || pathname.startsWith(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex flex-1 flex-col items-center gap-1 py-1 transition-all active:scale-95"
-            >
-              <motion.span
-                animate={{ scale: active ? 1.08 : 1, y: active ? -2 : 0 }}
-                className={cn(
-                  "rounded-full px-3.5 py-1.5 transition-colors flex items-center justify-center min-h-[36px]",
-                  active
-                    ? "bg-primary/15 text-primary border border-primary/35 shadow-[0_1px_8px_rgba(16,185,129,0.15)]"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <item.icon size={19} className={active ? "text-primary stroke-[2.2]" : "stroke-[1.8]"} />
-              </motion.span>
-              <span
-                className={cn(
-                  "text-[11px] tracking-tight leading-tight transition-colors",
-                  active ? "text-primary font-bold" : "text-muted-foreground"
-                )}
-              >
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
+    <nav aria-label={t("nav.mobile", locale)} className="club-header fixed inset-x-0 bottom-0 z-40 border-t pb-safe md:hidden">
+      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 py-1.5">
+        {MAIN_ROUTES.map(({ href, short, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={pathname === href ? "page" : undefined}
+            className="club-nav-link flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg text-[11px] font-semibold"
+          >
+            <Icon size={18} aria-hidden="true" />
+            {t(short, locale)}
+          </Link>
+        ))}
       </div>
     </nav>
   );

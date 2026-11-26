@@ -31,11 +31,11 @@ export function SnookerBall({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      whileTap={disabled ? undefined : { y: 2, scale: 0.94, filter: "brightness(0.85)" }}
-      whileHover={disabled ? undefined : { scale: 1.04, filter: "brightness(1.08)" }}
+      whileTap={disabled ? undefined : { y: 1, scale: 0.94 }}
+      whileHover={disabled ? undefined : { scale: 1.04 }}
       transition={{ type: "spring", stiffness: 600, damping: 28 }}
       className={cn(
-        "relative flex shrink-0 items-center justify-center font-bold font-mono select-none rounded-full transition-all cursor-pointer",
+        "relative flex shrink-0 items-center justify-center font-bold font-mono select-none rounded-full cursor-pointer",
         "border border-white/20 border-t-white/45 border-b-black/60 shadow-md",
         isLight ? "text-zinc-950 font-black" : "text-white font-black",
         disabled && "opacity-20 pointer-events-none grayscale-[60%]",
@@ -52,7 +52,7 @@ export function SnookerBall({
           : "inset 0 1.5px 0.5px rgba(255,255,255,0.35), inset 0 -1.5px 1px rgba(0,0,0,0.5)",
         fontSize: size ? size * 0.4 : undefined,
       }}
-      aria-label={`${BALL_NAME[color]} ball${value !== undefined ? ` $${value}` : ""}`}
+      aria-label={`${BALL_NAME[color]} ball${value !== undefined ? ` ${value}` : ""}`}
     >
       {value !== undefined ? value : ""}
     </motion.button>

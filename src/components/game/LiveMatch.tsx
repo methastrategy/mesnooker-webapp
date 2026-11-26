@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import { useGameStore, useActiveFrame, useRunningBalance } from "@/store/gameStore";
 import { BallPad } from "@/components/game/BallPad";
@@ -19,19 +19,14 @@ import {
   inferBreakPhase,
   legalBalls,
 } from "@/lib/rules";
-import type { ArchivedGame, BallColor, Player } from "@/types";
+import type { BallColor, Player } from "@/types";
 
-import { useElapsed, useElapsedSum } from "@/hooks/useElapsed";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { playPotSound, playPenaltySound } from "@/lib/sound";
 
 type ToastTone = "info" | "success" | "danger";
 
-export function LiveMatch({ onPause }: {
-  onPause?: () => void;
-  /** @deprecated accepted for signature parity; completion flows via onPause → FramePauseSummary */
-  onFinish?: (a: ArchivedGame) => void;
-}) {
+export function LiveMatch() {
   const frame = useActiveFrame();
   const running = useRunningBalance();
   const { isActive: wakeLockActive } = useWakeLock(true);
@@ -63,9 +58,6 @@ export function LiveMatch({ onPause }: {
   const rerack = useGameStore((s) => s.rerack);
   const concede = useGameStore((s) => s.concede);
 
-  const frameStartedAt = frame?.startedAt;
-  const sessionClock = useElapsedSum(frames);
-  const frameClock = useElapsed(frameStartedAt);
   const [moreOpen, setMoreOpen] = useState(false);
   const [foulOptionsOpen, setFoulOptionsOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; msg: string; tone: ToastTone } | null>(null);
@@ -74,15 +66,18 @@ export function LiveMatch({ onPause }: {
   const targetId = frame?.targetCycle?.[shooter?.id];
   const targetName = players.find((p) => p.id === targetId)?.nickname;
 
-  const events = allEvents.filter((e) => e.frameId === frame?.id && !e.undone);
+  const events = useMemo(
+    () => allEvents.filter((event) => event.frameId === frame?.id && !event.undone),
+    [allEvents, frame?.id]
+  );
 
   // Break engine: legal phase + consecutive break count for the current shooter
   const phase = inferBreakPhase(events, shooter?.id ?? "");
   const breakCount = currentBreakCount(events, shooter?.id ?? "");
   // When free ball is active, any colour remaining on the table can be nominated as a red
-  const legal = freeBallActive
-    ? (BALL_ORDER.filter((c) => c !== "red" && ballCounts[c] > 0) as BallColor[])
-    : legalBalls(phase, ballCounts);
+  const legal = useMemo(() => freeBallActive
+    ? BALL_ORDER.filter((c) => c !== "red" && ballCounts[c] > 0)
+    : legalBalls(phase, ballCounts), [freeBallActive, phase, ballCounts]);
   const canStartBreak = phase === BreakPhase.COLOUR;
   const clearingColours = ballCounts.red === 0;
   const clearOrderLocked = clearingColours && phase === BreakPhase.RED_FIRST && !freeBallActive;
@@ -132,12 +127,10 @@ export function LiveMatch({ onPause }: {
     pot(ball);
     const freshFrames = useGameStore.getState().frames;
     const freshFrame = freshFrames[freshFrames.length - 1];
-    if (freshFrame?.endedAt && onPause) {
+    if (freshFrame?.endedAt) {
       if (haptics && typeof navigator !== "undefined" && "vibrate" in navigator) {
         try { navigator.vibrate?.([20, 60, 20]); } catch {}
       }
-      setToast({ id: Date.now(), msg: "⬛ Black potted — frame over!", tone: "success" });
-      setTimeout(() => onPause(), 600);
       return;
     }
     const isFree = freeBallActive;
@@ -146,46 +139,48 @@ export function LiveMatch({ onPause }: {
       msg: isFree ? `⭐ Free Ball ${BALL_NAME[ball]} (+1 pt)` : `${BALL_NAME[ball]} potted`,
       tone: isFree ? "success" : "info",
     });
-  }, [tap, pot, onPause, haptics, freeBallActive]);
+  }, [tap, pot, haptics, freeBallActive]);
 
   const scoringAction = useCallback((kind: "foul" | "miss" | "solve", verb: string, value: string, tone: ToastTone) => {
     tap("penalty");
     applyScoring(kind);
     const freshFrames = useGameStore.getState().frames;
     const freshFrame = freshFrames[freshFrames.length - 1];
-    if (freshFrame?.endedAt && onPause) {
+    if (freshFrame?.endedAt) {
       if (haptics && typeof navigator !== "undefined" && "vibrate" in navigator) {
         try { navigator.vibrate?.([20, 60, 20]); } catch {}
       }
-      setToast({ id: Date.now(), msg: "⬛ Foul on black — frame over!", tone: "danger" });
-      setTimeout(() => onPause(), 600);
       return;
     }
     const next = nextShooter();
     setToast({ id: Date.now(), msg: `${verb} ${value} · → ${next?.nickname ?? "next"}`, tone });
-  }, [tap, applyScoring, onPause, haptics, nextShooter]);
+  }, [tap, applyScoring, haptics, nextShooter]);
 
   const handleEndFrame = useCallback(() => {
     endFrame();
-    if (onPause) onPause();
     if (haptics && typeof navigator !== "undefined" && "vibrate" in navigator) {
       try { navigator.vibrate?.([20, 40, 20]); } catch {}
     }
-  }, [endFrame, onPause, haptics]);
+  }, [endFrame, haptics]);
 
   // Keyboard shortcuts for effortless PC match play with repeat guard and modal suppression
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.repeat) return; // Prevent key repeat flooding (BUG-04)
       if (moreOpen || foulOptionsOpen || settingsOpen) return; // Ignore hotkeys while modals/sheets are open (BUG-04)
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.defaultPrevented || e.altKey || e.isComposing) return;
+      if (e.target instanceof Element && e.target.closest(
+        "button, a, input, select, textarea, summary, [role='button'], [contenteditable='true']"
+      )) return;
+      const undoShortcut = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z";
+      if ((e.ctrlKey || e.metaKey) && !undoShortcut) return;
 
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         tap();
         endTurn();
         setToast({ id: Date.now(), msg: `→ ${nextShooter()?.nickname ?? "next"}`, tone: "info" });
-      } else if (e.key === "u" || e.key === "U" || ((e.ctrlKey || e.metaKey) && e.key === "z")) {
+      } else if (e.key === "u" || e.key === "U" || undoShortcut) {
         if (canUndo) {
           e.preventDefault();
           tap();
@@ -212,7 +207,7 @@ export function LiveMatch({ onPause }: {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen]);
 
-  if (!frame || !session) {
+  if (!frame || !session || !shooter) {
     return (
       <div className="mx-auto flex w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl h-full items-center justify-center">
         <div className="glass p-8 text-center text-muted-foreground rounded-2xl">
@@ -232,9 +227,9 @@ export function LiveMatch({ onPause }: {
   });
 
   return (
-    <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto h-full flex flex-col justify-between overflow-hidden gap-1.5 sm:gap-2.5">
+    <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-y-auto overscroll-contain">
       {/* ══════════ MATCH COCKPIT CONTAINER (ZERO SCROLL IN BOTH ORIENTATIONS) ══════════ */}
-      <div className="h-full flex flex-col justify-between overflow-hidden gap-1.5 sm:gap-2 landscape:grid landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] landscape:gap-3 landscape:items-center">
+      <div className="flex min-h-full flex-col justify-between gap-2 sm:gap-4 landscape:grid landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] landscape:items-center">
         
         {/* Top in Portrait / Left Column in Landscape: Scoreboard Podium */}
         <div className="w-full shrink-0 landscape:h-full landscape:flex landscape:flex-col landscape:justify-center">
@@ -250,9 +245,7 @@ export function LiveMatch({ onPause }: {
             scores={frame.scores}
             runningBalances={running}
             canStartBreak={canStartBreak}
-            frameClock={frameClock}
-            sessionClock={sessionClock}
-            frameNumber={frames.length}
+            frames={frames}
             targetCycle={frame?.targetCycle}
             wakeLockActive={wakeLockActive}
           />
@@ -315,10 +308,7 @@ export function LiveMatch({ onPause }: {
                 rerack();
                 setToast({ id: Date.now(), msg: "🔄 ขอเริ่มเฟรมใหม่ (Re-rack 0-0)", tone: "info" });
               }}
-              onConcede={() => {
-                concede();
-                if (onPause) onPause();
-              }}
+              onConcede={() => concede()}
               onOpenFoulOptions={() => setFoulOptionsOpen(true)}
               onPlayAgain={() => {
                 playAgain();
@@ -347,11 +337,7 @@ export function LiveMatch({ onPause }: {
           foulWithOptions({ points, playAgain: playAgainShot });
           const freshFrames = useGameStore.getState().frames;
           const freshFrame = freshFrames[freshFrames.length - 1];
-          if (freshFrame?.endedAt && onPause) {
-            setToast({ id: Date.now(), msg: "⬛ Foul on black — frame over!", tone: "danger" });
-            setTimeout(() => onPause(), 600);
-            return;
-          }
+          if (freshFrame?.endedAt) return;
           setToast({
             id: Date.now(),
             msg: `Foul -${points}${playAgainShot ? " · ให้คนเดิมแทงซ้ำ" : ` · → ${nextShooter()?.nickname ?? "next"}`}`,

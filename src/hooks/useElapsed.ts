@@ -27,10 +27,12 @@ export function useElapsed(startAt?: number): string {
  */
 export function useElapsedSum(frames: Array<Durable | null | undefined>): string {
   const [, setTick] = useState(0);
+  const isLive = frames.some((frame) => frame && !frame.endedAt);
   useEffect(() => {
+    if (!isLive) return;
     const id = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [frames.length]);
+  }, [isLive]);
   let ms = 0;
   const now = Date.now();
   for (const f of frames) {

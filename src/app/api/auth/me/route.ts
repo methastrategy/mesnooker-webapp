@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 import { checkRateLimit } from "@/lib/auth/ratelimit";
-import { findUserById, findUserByUsername, hasAuthDb } from "@/lib/auth/db";
+import { findUserById, hasAuthDb } from "@/lib/auth/db";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const rl = checkRateLimit(req, "auth_me", 60, 60 * 1000);
@@ -17,10 +18,7 @@ export async function GET(req: NextRequest) {
 
   // Database verification: Ensure user wasn't deleted / purged during reset
   if (hasAuthDb()) {
-    let dbUser = await findUserById(session.sub);
-    if (!dbUser && session.username) {
-      dbUser = await findUserByUsername(session.username);
-    }
+    const dbUser = await findUserById(session.sub);
 
     if (!dbUser) {
       // User account has been deleted or purged — force-clear session cookie
@@ -40,13 +38,13 @@ export async function GET(req: NextRequest) {
       username: dbUser.username,
       email: dbUser.email ?? dbUser.username,
       id: dbUser.id,
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   return NextResponse.json({
     username: session.username,
     email: session.email ?? session.username,
     id: session.sub,
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 

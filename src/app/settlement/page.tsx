@@ -1,133 +1,93 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
-import { Download, PartyPopper } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Copy } from "lucide-react";
 import { useGameStore, useRunningBalance } from "@/store/gameStore";
 import { SettlementPanel, type PaymentRecord } from "@/components/settlement/SettlementPanel";
-import { GlassCard, Button, Badge } from "@/components/ui";
 import { optimizeTransfers } from "@/lib/money";
-import { formatMoney, cn } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
+import { t } from "@/lib/i18n";
+
+const EMPTY_PAID: string[] = [];
 
 export default function SettlementPage() {
   const session = useGameStore((s) => s.session);
-  const players = useGameStore((s) => s.players);
-  const history = useGameStore((s) => s.history);
+  const latest = useGameStore((s) => s.history[0]);
   const sessionRunning = useRunningBalance();
-  const paidTransfers = useGameStore((s) => s.paidTransfers ?? []);
+  const paidTransfers = useGameStore((s) => s.paidTransfers ?? EMPTY_PAID);
   const markTransferPaid = useGameStore((s) => s.markTransferPaid);
   const undoTransferPayment = useGameStore((s) => s.undoTransferPayment);
   const updatePlayerPromptPay = useGameStore((s) => s.updatePlayerPromptPay);
-  const [copied, setCopied] = useState(false);
+  const locale = useGameStore((s) => s.locale);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "success" | "error">("idle");
 
-  const isHistoryFallback = !session && history.length > 0;
-  const targetMatch = session ?? (isHistoryFallback ? history[0] : null);
-  const targetPlayers = session ? players : (history[0]?.players ?? []);
-  const targetRunning = session ? sessionRunning : (history[0]?.balances ?? history[0]?.rawBalances ?? {});
+  const match = session ?? latest;
+  const players = match?.players ?? [];
+  const balances = session ? sessionRunning : latest?.balances ?? latest?.rawBalances ?? {};
+  const isPreview = session?.status === "live";
+  const paidSet = new Set(isPreview ? [] : paidTransfers);
+  const transfers = optimizeTransfers(balances, players);
+  const payments: PaymentRecord[] = transfers.map((transfer) => {
+    const id = transfer.fromPlayerId + "->" + transfer.toPlayerId;
+    return { ...transfer, id, status: paidSet.has(id) ? "paid" : "pending" };
+  });
 
-  const paidSet = new Set(paidTransfers);
-  const transfers = optimizeTransfers(targetRunning, targetPlayers);
-  // Derive the panel's payment records from the actual persisted paid set.
-  const payments: PaymentRecord[] = transfers.map((t) => ({
-    id: `${t.fromPlayerId}->${t.toPlayerId}`,
-    fromPlayerId: t.fromPlayerId,
-    toPlayerId: t.toPlayerId,
-    amount: t.amount,
-    status: paidSet.has(`${t.fromPlayerId}->${t.toPlayerId}`) ? "paid" : "pending",
-  }));
-  const outstanding = transfers.filter((t) => !paidSet.has(`${t.fromPlayerId}->${t.toPlayerId}`));
-  const allPaid = transfers.length === 0 || outstanding.length === 0;
-
-  function markPaid(key: string) {
-    markTransferPaid(key);
-  }
-  function undoPayment(key: string) {
-    undoTransferPayment(key);
-  }
-
-  async function exportSummary() {
-    const lines = transfers.map(
-      (t) => `${t.fromName} pays ${t.toName} ${formatMoney(t.amount)}`
-    );
-    const text = lines.length
-      ? lines.join("\n")
-      : "Table settled — nobody owes.";
+  async function copySummary() {
+    const text = transfers.map((transfer) => [
+      transfer.fromName,
+      t("settlement.pays", locale),
+      transfer.toName,
+      formatMoney(transfer.amount),
+    ].join(" ")).join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      setCopyStatus("success");
     } catch {
-      /* clipboard unavailable */
+      setCopyStatus("error");
     }
   }
 
   return (
-    <div className="flex flex-col gap-5 max-w-4xl mx-auto">
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-gold animate-pulse" />
-          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gold">
-            Financial Settlement
-          </span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-          Table Settlement Matrix
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground">
-          Who owes whom, and the mathematically minimal set of transfers to settle the entire table.
-        </p>
-      </motion.div>
+    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+      <header className="border-b border-border pb-4">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t("settlement.title", locale)}</h1>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("settlement.subtitle", locale)}</p>
+      </header>
 
-      {!targetMatch ? (
-        <GlassCard className="rounded-[22px] p-8 text-center text-muted-foreground font-mono text-sm">
-          No active session or match history found. Start a match first from the Match board.
-        </GlassCard>
+      {!match ? (
+        <section className="club-panel rounded-[18px] border p-6 sm:p-8">
+          <h2 className="text-lg font-semibold">{t("settlement.empty", locale)}</h2>
+          <Link href="/setup" className="club-primary mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold">
+            {t("home.start", locale)} <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
       ) : (
-        <div className="flex flex-col gap-5">
-          <GlassCard glow={allPaid ? "emerald" : "gold"} className="rounded-[24px] p-5 sm:p-7 shadow-xl">
-            <div className="mb-4 flex items-center justify-between border-b border-border/70 pb-3">
-              <div>
-                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <span>{isHistoryFallback ? "Match Ledger & Transfers" : "Session Ledger & Transfers"}</span>
-                  {isHistoryFallback && (
-                    <Badge variant="neutral" className="text-[10px] py-0 px-1.5 font-normal">
-                      Ended Match
-                    </Badge>
-                  )}
-                </h3>
-                <span className="text-[11px] font-mono text-muted-foreground">
-                  {targetPlayers.length} players involved
-                </span>
-              </div>
-              {allPaid ? (
-                <Badge variant="success" className="gap-1.5 px-3 py-1 font-mono font-bold text-xs">
-                  <PartyPopper size={13} /> All Settled
-                </Badge>
-              ) : (
-                <Badge variant="gold" className="px-3 py-1 font-mono font-bold text-xs">
-                  Pending Transfers
-                </Badge>
-              )}
-            </div>
+        <section className="club-panel rounded-[18px] border p-4 sm:p-6">
+          <h2 className="text-lg font-semibold">{t(isPreview ? "settlement.preview" : "settlement.final", locale)}</h2>
+          {isPreview && <p className="mt-1 text-sm leading-relaxed text-gold">{t("settlement.previewHint", locale)}</p>}
+          <div className="mt-4">
             <SettlementPanel
-              runningBalance={targetRunning}
-              players={targetPlayers}
+              runningBalance={balances}
+              players={players}
               payments={payments}
-              onMarkPaid={(key) => markPaid(key)}
-              onUndoPayment={(key) => undoPayment(key)}
-              onUpdatePromptPay={updatePlayerPromptPay}
+              onMarkPaid={isPreview ? undefined : markTransferPaid}
+              onUndoPayment={isPreview ? undefined : undoTransferPayment}
+              onUpdatePromptPay={isPreview ? undefined : updatePlayerPromptPay}
             />
-            {transfers.length > 0 && (
-              <Button
-                variant={allPaid ? "gold" : "default"}
-                className={cn("mt-5 w-full h-12 rounded-full font-bold shadow-md", allPaid && "shadow-gold/20")}
-                onClick={exportSummary}
-              >
-                <Download size={16} /> {copied ? "Copied summary to clipboard!" : allPaid ? "Export Settlement Summary (All Settled)" : "Copy Settlement Summary"}
-              </Button>
-            )}
-          </GlassCard>
-        </div>
+          </div>
+          {!isPreview && transfers.length > 0 && (
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <button type="button" className="club-primary inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-semibold" onClick={copySummary}>
+                <Copy size={16} aria-hidden="true" /> {t("settlement.copy", locale)}
+              </button>
+              <span role="status" className="text-sm text-muted-foreground">
+                {copyStatus === "success" && t("settlement.copied", locale)}
+                {copyStatus === "error" && t("settlement.copyError", locale)}
+              </span>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

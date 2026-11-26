@@ -23,6 +23,7 @@ export default async function middleware(req: NextRequest) {
     pathname === "/sw.js" ||
     pathname === "/apple-touch-icon.png" ||
     pathname === "/icon.svg" ||
+    pathname === "/snooker-table.webp" ||
     pathname.startsWith("/icons/") ||
     pathname.startsWith("/assets/")
   ) {
@@ -43,17 +44,14 @@ export default async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  if (pathname === "/match" && req.nextUrl.searchParams.get("tab") === "history") {
+    return NextResponse.redirect(redirectUrl("/history", req));
+  }
+
   // Guest Mode: Allow instant access to all core companion pages
-  const isGuestAccessiblePage =
-    pathname === "/" ||
-    pathname.startsWith("/match") ||
-    pathname.startsWith("/setup") ||
-    pathname.startsWith("/settlement") ||
-    pathname.startsWith("/history") ||
-    pathname.startsWith("/stats") ||
-    pathname.startsWith("/player") ||
-    pathname.startsWith("/settings") ||
-    pathname.startsWith("/about");
+  const isGuestAccessiblePage = [
+    "/", "/match", "/setup", "/settlement", "/history", "/stats", "/player", "/settings", "/about",
+  ].includes(pathname);
 
   if (isGuestAccessiblePage) {
     return NextResponse.next();

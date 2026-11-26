@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { Timer, ArrowRight, Zap, Trophy, Coins, SunMedium } from "lucide-react";
-import type { Player } from "@/types";
+import type { FrameSnapshot, Player } from "@/types";
 import { AnimatedNumber } from "@/components/ui";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
+import { useElapsed, useElapsedSum } from "@/hooks/useElapsed";
 import { useGameStore } from "@/store/gameStore";
 import { t } from "@/lib/i18n";
 
@@ -26,9 +27,7 @@ export interface TurnHeaderProps {
   /** Break starting phase indicator */
   canStartBreak?: boolean;
   /** Clocks */
-  frameClock?: string;
-  sessionClock?: string;
-  frameNumber?: number;
+  frames: FrameSnapshot[];
   /** Target cycle mapping: playerId -> targetPlayerId (target pays player on score) */
   targetCycle?: Record<string, string>;
   /** Screen Wake Lock active state */
@@ -54,9 +53,7 @@ export function TurnHeader({
   scores = {},
   runningBalances = {},
   canStartBreak,
-  frameClock,
-  sessionClock,
-  frameNumber = 1,
+  frames,
   targetCycle,
   wakeLockActive,
 }: TurnHeaderProps) {
@@ -120,7 +117,7 @@ export function TurnHeader({
         )}
       >
         {/* ─── HERO ACTIVE SHOOTER PODIUM CARD ─── */}
-        <div className="relative overflow-hidden rounded-[20px] sm:rounded-[22px] border border-primary/35 bg-surface/90 backdrop-blur-xl p-2.5 sm:p-4 shadow-lg transition-all select-none">
+        <div className="club-panel club-score relative overflow-hidden rounded-[18px] border border-l-4 p-2.5 sm:p-4">
           {/* Ambient Warm Spotlight Glow */}
           <div
             aria-hidden
@@ -185,11 +182,11 @@ export function TurnHeader({
               {breakCount > 0 && (
                 <span className="flex items-center gap-1 rounded-full px-2.5 py-0.5 bg-gold/25 border border-gold/45 text-[10px] font-mono font-black text-gold uppercase tracking-widest shadow-xs animate-pulse">
                   <Zap size={11} className="fill-gold" />
-                  <span>Break +{breakCount}</span>
+                  <span>{locale === "th" ? "เบรก" : "Break"} +{breakCount}</span>
                 </span>
               )}
               <span className="flex items-center gap-1 rounded-full px-3 py-1 bg-primary text-primary-foreground text-[10px] font-mono font-black uppercase tracking-widest shadow-sm">
-                <span>TURN</span>
+                <span>{t("match.currentShooter", locale)}</span>
               </span>
             </div>
           </div>
@@ -198,7 +195,7 @@ export function TurnHeader({
           <div className="flex items-end justify-between gap-2 mt-2 pt-1.5 border-t border-primary/20">
             <div className="flex flex-col">
               <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                Score
+                {locale === "th" ? "คะแนน" : "Score"}
               </span>
               <div className="font-mono font-black tracking-tighter text-foreground tabular-nums leading-none text-3xl min-[380px]:text-4xl sm:text-5xl md:text-6xl">
                 <AnimatedNumber value={shooterScore} />
@@ -208,11 +205,11 @@ export function TurnHeader({
             <div className="flex flex-col items-end gap-1">
               <div className="text-right">
                 <span className="text-[8px] sm:text-[9px] uppercase tracking-wider font-mono text-muted-foreground block leading-tight">
-                  Net Money
+                  {locale === "th" ? "ยอดสุทธิ" : "Net money"}
                 </span>
                 <span className={cn("font-mono font-black tabular-nums text-xs sm:text-base leading-tight", shooterBalColor)}>
                   {shooterBal > 0 ? "+" : ""}
-                  <AnimatedNumber value={shooterBal} prefix="฿" decimals={0} />
+                  {formatMoney(shooterBal)}
                 </span>
               </div>
 
@@ -248,7 +245,7 @@ export function TurnHeader({
                 ? "grid-cols-2 landscape:grid-cols-1"
                 : opponents.length === 3
                   ? "grid-cols-3 landscape:grid-cols-1 landscape:gap-1.5"
-                  : "grid-cols-2 sm:grid-cols-4 landscape:grid-cols-1"
+                  : "grid-cols-3 sm:grid-cols-4 landscape:grid-cols-3"
           )}
         >
           {opponents.map((p) => {
@@ -331,7 +328,7 @@ export function TurnHeader({
                   <div className="text-right shrink-0">
                     <span className={cn("font-mono font-bold tabular-nums text-[10px] min-[380px]:text-xs sm:text-sm leading-none", balColor)}>
                       {bal > 0 ? "+" : ""}
-                      <AnimatedNumber value={bal} prefix="฿" decimals={0} />
+                      {formatMoney(bal)}
                     </span>
                   </div>
                 </div>
@@ -517,17 +514,23 @@ export function TurnHeader({
             </span>
           )}
 
-          {frameClock && (
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground shrink-0 pl-1.5 sm:pl-2 border-l border-border/80">
-              <Timer size={12} className="text-primary shrink-0" />
-              <span>
-                F{frameNumber}: <strong className="text-foreground">{frameClock}</strong>
-                {sessionClock && <span className="hidden sm:inline text-muted-foreground ml-1">· {sessionClock}</span>}
-              </span>
-            </div>
-          )}
+          <LiveClocks frames={frames} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function LiveClocks({ frames }: { frames: FrameSnapshot[] }) {
+  const frameClock = useElapsed(frames.at(-1)?.startedAt);
+  const sessionClock = useElapsedSum(frames);
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 border-l border-border pl-1.5 font-mono text-[11px] text-muted-foreground sm:pl-2">
+      <Timer size={12} className="shrink-0 text-primary" aria-hidden="true" />
+      <span>
+        F{frames.length}: <strong className="text-foreground">{frameClock}</strong>
+        <span className="ml-1 hidden sm:inline">· {sessionClock}</span>
+      </span>
     </div>
   );
 }

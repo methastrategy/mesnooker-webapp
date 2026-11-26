@@ -30,8 +30,8 @@ export function SettlementPanel({
   runningBalance: Record<string, number>;
   players: Player[];
   payments: PaymentRecord[];
-  onMarkPaid: (id: string) => void;
-  onUndoPayment: (id: string) => void;
+  onMarkPaid?: (id: string) => void;
+  onUndoPayment?: (id: string) => void;
   onUpdatePromptPay?: (playerId: string, promptpayId: string) => void;
 }) {
   const [activePromptPay, setActivePromptPay] = useState<SettlementInstruction | null>(null);
@@ -89,9 +89,11 @@ export function SettlementPanel({
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
             Settlement Transfers
           </h3>
-          <Badge variant={totalOutstanding > 0 ? "gold" : "success"} className="text-xs font-mono font-bold">
-            {totalOutstanding > 0 ? `${formatMoney(totalOutstanding)} outstanding` : "Fully Settled"}
-          </Badge>
+          {onMarkPaid && (
+            <Badge variant={totalOutstanding > 0 ? "gold" : "success"} className="text-xs font-mono font-bold">
+              {totalOutstanding > 0 ? `${formatMoney(totalOutstanding)} outstanding` : "Fully Settled"}
+            </Badge>
+          )}
         </div>
 
         {transfers.length === 0 ? (
@@ -112,7 +114,7 @@ export function SettlementPanel({
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.04 }}
-                  className={`rounded-[18px] border border-border/80 bg-card/90 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-3 p-3 sm:p-3.5 shadow-sm transition-all ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-3 sm:gap-3 sm:p-3.5 ${
                     paid ? "opacity-60 bg-surface/50 line-through" : ""
                   }`}
                 >
@@ -140,11 +142,11 @@ export function SettlementPanel({
                     </span>
 
                     {/* PromptPay QR Button */}
-                    {!paid && (
+                    {!paid && onMarkPaid && (
                       <Button
                         variant="glass"
                         size="sm"
-                        className="rounded-full h-9 sm:h-10 px-2.5 sm:px-3 text-xs text-primary border-primary/30 hover:border-primary/60 hover:bg-primary/10 gap-1"
+                        className="h-11 min-w-11 rounded-full px-2.5 text-xs text-primary border-primary/30 hover:border-primary/60 hover:bg-primary/10 gap-1 sm:px-3"
                         onClick={() => setActivePromptPay(t)}
                         title="สร้าง QR พร้อมเพย์ สแกนจ่าย"
                       >
@@ -153,31 +155,28 @@ export function SettlementPanel({
                       </Button>
                     )}
 
-                    <Button
-                      variant={paid ? "outline" : "default"}
-                      size="sm"
-                      className="rounded-full h-9 sm:h-10 px-3.5 sm:px-4 text-xs sm:text-sm font-semibold"
-                      onClick={() => (paid ? onUndoPayment(key) : onMarkPaid(key))}
-                    >
-                      {paid ? <Check size={14} /> : <CreditCard size={14} />}
-                      <span>{paid ? "Paid" : "Pay"}</span>
-                    </Button>
+                    {onMarkPaid && onUndoPayment && (
+                      <Button
+                        variant={paid ? "outline" : "default"}
+                        size="sm"
+                        className="h-11 rounded-full px-3.5 text-xs font-semibold sm:px-4 sm:text-sm"
+                        onClick={() => (paid ? onUndoPayment(key) : onMarkPaid(key))}
+                      >
+                        {paid ? <Check size={14} /> : <CreditCard size={14} />}
+                        <span>{paid ? "Paid" : "Pay"}</span>
+                      </Button>
+                    )}
                   </div>
                 </motion.div>
               );
             })}
-            {transfers.length > 0 && (
-              <PaymentActions
-                transfers={transfers}
-                onSelectPromptPay={(t) => setActivePromptPay(t)}
-              />
-            )}
+            {onMarkPaid && <PaymentActions transfers={transfers} />}
           </div>
         )}
       </div>
 
       {/* PromptPay Modal */}
-      {activePromptPay && activeRecipient && (
+      {activePromptPay && activeRecipient && onMarkPaid && (
         <PromptPayModal
           isOpen={true}
           onClose={() => setActivePromptPay(null)}
@@ -219,7 +218,7 @@ export function PaymentActions({
             <Button
               variant="glass"
               size="sm"
-              className="rounded-full h-9 sm:h-10 px-3.5 sm:px-4 text-xs sm:text-sm font-mono"
+              className="h-11 rounded-full px-3.5 font-mono text-xs sm:px-4 sm:text-sm"
               onClick={() => copy(`${t.fromName} pays ${t.toName} ${formatNumber(t.amount)}฿`, key)}
             >
               {copied === key ? <Check size={14} className="text-primary" /> : <Copy size={14} />}

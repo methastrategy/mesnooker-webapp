@@ -89,15 +89,16 @@ export function MatchHistoryView() {
   return (
     <div className="flex flex-col gap-4">
       {/* Search and Filters Bar — Pro Glass Card */}
-      <div className="rounded-[20px] border border-border/80 bg-surface/85 backdrop-blur-xl p-4 flex flex-col gap-3 shadow-md">
+      <div className="club-panel flex flex-col gap-3 rounded-[18px] border p-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {/* Player Filter */}
           <div className="flex items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-xs">
             <Users size={14} className="text-primary shrink-0" />
             <select
               value={playerId}
+              aria-label={t("history.filter.allPlayers", locale)}
               onChange={(e) => setPlayerId(e.target.value)}
-              className="w-full bg-transparent text-xs text-foreground outline-none cursor-pointer"
+              className="min-h-11 w-full cursor-pointer bg-transparent text-sm text-foreground"
             >
               <option value="all" className="bg-card text-foreground">{t("history.filter.allPlayers", locale)}</option>
               {allPlayers.map((p) => (
@@ -113,8 +114,9 @@ export function MatchHistoryView() {
             <Filter size={14} className="text-primary shrink-0" />
             <select
               value={mode}
+              aria-label={t("history.filter.allModes", locale)}
               onChange={(e) => setMode(e.target.value as "all" | GameMode)}
-              className="w-full bg-transparent text-xs text-foreground outline-none cursor-pointer"
+              className="min-h-11 w-full cursor-pointer bg-transparent text-sm text-foreground"
             >
               <option value="all" className="bg-card text-foreground">{t("history.filter.allModes", locale)}</option>
               <option value="points" className="bg-card text-foreground">{t("match.mode.points", locale)}</option>
@@ -126,9 +128,10 @@ export function MatchHistoryView() {
           <div className="flex items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-xs">
             <input
               type="date"
+              aria-label={locale === "th" ? "วันที่แข่งขัน" : "Match date"}
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full bg-transparent text-xs text-foreground outline-none cursor-pointer [color-scheme:dark]"
+              className="min-h-11 w-full cursor-pointer bg-transparent text-base text-foreground"
             />
           </div>
         </div>
@@ -139,18 +142,21 @@ export function MatchHistoryView() {
             <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
+              aria-label={t("history.filter.search", locale)}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("history.filter.search", locale)}
-              className="h-9 w-full rounded-full border border-border/80 bg-card/80 pl-9 pr-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60 shadow-xs"
+              className="h-11 w-full rounded-full border border-input bg-card/80 pl-9 pr-3 text-base text-foreground placeholder:text-muted-foreground focus:border-primary/60"
             />
           </div>
           {hasActiveFilters && (
             <button
+              type="button"
               onClick={handleReset}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-semibold text-muted-foreground hover:bg-surface hover:text-foreground transition-all cursor-pointer shadow-xs active:scale-95"
+              aria-label={t("history.filter.reset", locale)}
+              className="flex h-11 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
             >
               <RotateCcw size={13} />
-              <span className="hidden sm:inline">Reset</span>
+              <span className="hidden sm:inline">{t("history.filter.reset", locale)}</span>
             </button>
           )}
         </div>

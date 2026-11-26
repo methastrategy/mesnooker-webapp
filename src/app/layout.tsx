@@ -1,23 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Geist_Mono, Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-heading",
+const thai = Noto_Sans_Thai({
+  subsets: ["thai"],
+  variable: "--font-app-thai",
   display: "swap",
 });
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-app-latin",
   display: "swap",
 });
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-app-mono",
   display: "swap",
 });
 
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#08090a",
+  themeColor: "#101510",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -57,7 +57,7 @@ export default function RootLayout({
     <html
       lang="th"
       suppressHydrationWarning
-      className={`${fraunces.variable} ${jakarta.variable} ${geistMono.variable}`}
+      className={`${jakarta.variable} ${thai.variable} ${geistMono.variable}`}
     >
       <body className="min-h-[100dvh] bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-foreground">
         <AppShell>{children}</AppShell>

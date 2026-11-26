@@ -91,7 +91,7 @@ export function SettingsSheet() {
   const resetApp = () => {
     if (confirm("Reset all data? This clears every session, frame, player and stat.")) {
       try {
-        localStorage.clear();
+        useGameStore.persist.clearStorage();
       } catch {
         /* noop */
       }
