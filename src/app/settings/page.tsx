@@ -365,7 +365,7 @@ function SettingsContent() {
                 resetCustomRules(ruleMode);
                 triggerNotice(
                   locale === "th"
-                    ? `คืนค่ามาตรฐานโหมด ${ruleMode === "points" ? "คะแนนสากล" : "นับลูก"} เรียบร้อย`
+                    ? `คืนค่ามาตรฐานโหมด ${ruleMode === "points" ? "คะแนนสากล" : "นับเม็ด"} เรียบร้อย`
                     : `Reset ${ruleMode} mode rules to official default`
                 );
               }}
@@ -400,7 +400,7 @@ function SettingsContent() {
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {locale === "th" ? "โหมดนับลูก (Ball Count)" : "Ball Count Mode"}
+              {locale === "th" ? "โหมดนับเม็ด (Ball Count)" : "Ball Count Mode"}
             </button>
           </div>
 
@@ -487,7 +487,7 @@ function SettingsContent() {
                     {locale === "th" ? "แต้มฟาวล์ (Foul Penalty)" : "Foul Penalty"}
                   </div>
                   <div className="text-[11px] text-muted-foreground">
-                    {locale === "th" ? "ค่ามาตรฐาน: -4 (คะแนน) / -2 (ลูก)" : "Standard deduction on foul"}
+                    {locale === "th" ? "ค่ามาตรฐาน: -4 (คะแนน) / -2 (เม็ด)" : "Standard deduction on foul"}
                   </div>
                 </div>
 
@@ -529,7 +529,7 @@ function SettingsContent() {
                     {locale === "th" ? "แต้มหลุดสนุ๊กเกอร์ (Miss Penalty)" : "Snooker Miss Penalty"}
                   </div>
                   <div className="text-[11px] text-muted-foreground">
-                    {locale === "th" ? "ค่ามาตรฐาน: -2 (คะแนน) / -1 (ลูก)" : "Standard deduction on miss"}
+                    {locale === "th" ? "ค่ามาตรฐาน: -2 (คะแนน) / -1 (เม็ด)" : "Standard deduction on miss"}
                   </div>
                 </div>
 
@@ -742,7 +742,7 @@ function SettingsContent() {
                       moneyPer === "ball" ? "bg-primary/20 text-primary" : "text-muted-foreground"
                     )}
                   >
-                    {locale === "th" ? "ลูก (Ball)" : "Ball"}
+                    {locale === "th" ? "เม็ด (Ball)" : "Ball"}
                   </button>
                 </div>
               </div>

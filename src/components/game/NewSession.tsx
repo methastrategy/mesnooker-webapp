@@ -272,7 +272,7 @@ export function NewSession({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-foreground">
-                    {locale === "th" ? "นับลูก (Ball Count)" : "Ball Count Simple"}
+                    {locale === "th" ? "นับเม็ด (Ball Count)" : "Ball Count Simple"}
                   </span>
                   <div
                     className={cn(
@@ -285,8 +285,8 @@ export function NewSession({
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {locale === "th"
-                    ? "นับลูกละ 1 (ชมพู/ดำ 2 ลูก) เกมจบไว คิดเงินง่าย (ฟาวล์ −2)"
-                    : "Reds & colours count as 1 (pink/black as 2). Foul −2."}
+                    ? "ค่ามาตรฐาน: แดงและสีอื่น 1 เม็ด น้ำตาลและดำ 2 เม็ด (ฟาวล์ −2 เม็ด)"
+                    : "Default: red and other colours count as 1; brown and black count as 2. Foul −2."}
                 </p>
               </button>
             </div>
@@ -341,7 +341,7 @@ export function NewSession({
                 <Coins size={15} className="text-amber-400" />
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                   {locale === "th"
-                    ? `เรทเดิมพันต่อ${moneyPer === "point" ? "แต้ม" : "ลูก"}`
+                    ? `เรทเดิมพันต่อ${moneyPer === "point" ? "แต้ม" : "เม็ด"}`
                     : `Stake Rate per ${moneyPer}`}
                 </span>
               </div>
@@ -364,7 +364,7 @@ export function NewSession({
               <div className="flex h-11 flex-1 items-center justify-center rounded-xl border border-amber-500/40 bg-card px-4 font-mono font-bold text-amber-400 text-xl sm:text-2xl tabular-nums shadow-xs">
                 <span>฿{moneyRate.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 1 })}</span>
                 <span className="text-xs font-normal text-muted-foreground ml-1.5">
-                  /{moneyPer === "point" ? (locale === "th" ? "แต้ม" : "pt") : (locale === "th" ? "ลูก" : "ball")}
+                  /{moneyPer === "point" ? (locale === "th" ? "แต้ม" : "pt") : (locale === "th" ? "เม็ด" : "ball")}
                 </span>
               </div>
 

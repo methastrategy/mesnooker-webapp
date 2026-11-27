@@ -3,6 +3,7 @@
 import * as React from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 /** Bottom sheet drawer (mobile-bottom / desktop-right).
@@ -24,8 +25,69 @@ export function Sheet({
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
-  side?: "bottom" | "right";
+  side?: "bottom" | "right" | "dialog";
 }) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const headingId = React.useId();
+  React.useEffect(() => {
+    if (!open || side !== "dialog") return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const buttons = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    ) ?? []);
+    buttons()[0]?.focus();
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === "Tab") {
+        const items = buttons();
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      previous?.focus();
+    };
+  }, [open, side, onClose]);
+
+  if (side === "dialog") {
+    if (!open || typeof document === "undefined") return null;
+    return createPortal(
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+        <motion.div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? headingId : undefined}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18 }}
+          className="flex max-h-[min(90dvh,48rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[20px] border border-border bg-card shadow-2xl"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-3 sm:px-6">
+            <h2 id={headingId} className="text-lg font-bold text-foreground">{title}</h2>
+            <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground">
+              <X size={19} />
+            </button>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">{children}</div>
+        </motion.div>
+      </div>,
+      document.body
+    );
+  }
   return (
     <>
       {open && (

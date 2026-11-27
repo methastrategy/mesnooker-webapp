@@ -27,6 +27,7 @@ test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
     // Select Ball Count Simple mode (red=1, colours=1 except brown/black=2, foul=−2)
     const ballCountBtn = page.getByRole("button", { name: /Ball Count Simple/i });
     await expect(ballCountBtn).toBeVisible();
+    await expect(ballCountBtn).toContainText("brown and black count as 2");
     await ballCountBtn.click();
 
     // Select 6 Reds rack

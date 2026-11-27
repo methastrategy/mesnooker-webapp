@@ -28,6 +28,12 @@ test.describe("Manual End Frame & Resume Safety (E2E)", () => {
 
     // Player clicks "More options" and "End" frame in the sheet with confirmation
     await page.locator('button[aria-label*="More options"]').click();
+    const options = page.getByRole("dialog", { name: "Match options" });
+    await expect(options).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(options).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "More options" })).toBeFocused();
+    await page.getByRole("button", { name: "More options" }).click();
     const endFrameBtn = page.locator('button[aria-label*="End current frame"]');
     await expect(endFrameBtn).toBeVisible();
     await endFrameBtn.click();

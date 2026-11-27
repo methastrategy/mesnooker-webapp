@@ -4,6 +4,7 @@ import * as React from "react";
 import { useState } from "react";
 import { Undo2, Redo2, RotateCcw, RotateCw, Flag, Sparkles, SlidersHorizontal, AlertTriangle, ShieldAlert } from "lucide-react";
 import { Sheet, ActionButton, Button } from "@/components/ui";
+import { useGameStore } from "@/store/gameStore";
 
 interface MoreActionsSheetProps {
   open: boolean;
@@ -37,11 +38,12 @@ export function MoreActionsSheet({
   freeBallActive = false,
 }: MoreActionsSheetProps) {
   const [confirmAction, setConfirmAction] = useState<"endFrame" | "rerack" | "concede" | null>(null);
+  const locale = useGameStore((s) => s.locale);
 
-  const handleClose = () => {
+  const handleClose = React.useCallback(() => {
     setConfirmAction(null);
     onClose();
-  };
+  }, [onClose]);
 
   const handleConfirmEndFrame = () => {
     setConfirmAction(null);
@@ -62,7 +64,7 @@ export function MoreActionsSheet({
   };
 
   return (
-    <Sheet open={open} onClose={handleClose} title="More Match Actions (ตัวเลือกเพิ่มเติม)">
+    <Sheet open={open} onClose={handleClose} side="dialog" title={locale === "th" ? "ตัวเลือกการแข่งขัน" : "Match options"}>
       <div className="flex flex-col gap-4 py-1 select-none">
         {/* ─── Confirmation Overlay Modal ─── */}
         {confirmAction && (
@@ -120,7 +122,7 @@ export function MoreActionsSheet({
         {/* ─── Section 1: Undo & Redo Quick Controls ─── */}
         <div className="flex flex-col gap-1.5">
           <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground px-1">
-            แก้ไขการกดพลาด (History Controls)
+            {locale === "th" ? "แก้ไขรายการ" : "Corrections"}
           </span>
           <div className="grid grid-cols-2 gap-2.5">
             <ActionButton
@@ -159,14 +161,14 @@ export function MoreActionsSheet({
         {/* ─── Section 2: Advanced Snooker Tactical Rules ─── */}
         <div className="flex flex-col gap-1.5 pt-1 border-t border-border/70">
           <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground px-1">
-            กติกาสนุ๊กเกอร์สากล (Tactical Controls)
+            {locale === "th" ? "ตัวเลือกการเล่น" : "Playing options"}
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {/* Free Ball Toggle */}
             <button
               type="button"
               onClick={onToggleFreeBall}
-              className={`flex items-center justify-between p-3 rounded-2xl border text-left transition-all cursor-pointer shadow-xs ${
+              className={`flex min-w-0 flex-wrap items-center justify-between gap-1 p-2 sm:p-3 rounded-2xl border text-left transition-colors cursor-pointer shadow-xs ${
                 freeBallActive
                   ? "border-amber-400 bg-amber-500/20 text-amber-200"
                   : "border-border/80 bg-surface/75 hover:bg-surface text-foreground"
@@ -195,7 +197,7 @@ export function MoreActionsSheet({
                 onPlayAgain?.();
                 onClose();
               }}
-              className="flex items-center gap-2.5 p-3 rounded-2xl border border-border/80 bg-surface/75 hover:bg-surface text-foreground text-left transition-all cursor-pointer shadow-xs"
+              className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-2xl border border-border/80 bg-surface/75 hover:bg-surface text-foreground text-left transition-colors cursor-pointer shadow-xs"
             >
               <RotateCw size={18} className="text-muted-foreground shrink-0" />
               <div className="flex flex-col">
@@ -230,15 +232,15 @@ export function MoreActionsSheet({
         {/* ─── Section 3: Frame Governance ─── */}
         <div className="flex flex-col gap-1.5 pt-1 border-t border-border/70">
           <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground px-1">
-            การจัดการเฟรม (Frame Governance)
+            {locale === "th" ? "จัดการเฟรม" : "Frame"}
           </span>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {/* Re-rack */}
             <button
               type="button"
               onClick={() => setConfirmAction("rerack")}
-              className="flex items-center sm:flex-col justify-start sm:justify-center p-3 rounded-2xl border border-border/80 bg-surface/60 hover:bg-surface text-left sm:text-center transition-all cursor-pointer shadow-xs gap-2"
+              className="flex min-w-0 flex-col items-center justify-center rounded-2xl border border-border/80 bg-surface/60 p-2 text-center transition-colors hover:bg-surface cursor-pointer gap-2"
             >
               <RotateCcw size={16} className="text-muted-foreground" />
               <div className="flex flex-col">
@@ -251,7 +253,7 @@ export function MoreActionsSheet({
             <button
               type="button"
               onClick={() => setConfirmAction("concede")}
-              className="flex items-center sm:flex-col justify-start sm:justify-center p-3 rounded-2xl border border-border/80 bg-surface/60 hover:bg-surface text-left sm:text-center transition-all cursor-pointer shadow-xs gap-2"
+              className="flex min-w-0 flex-col items-center justify-center rounded-2xl border border-border/80 bg-surface/60 p-2 text-center transition-colors hover:bg-surface cursor-pointer gap-2"
             >
               <ShieldAlert size={16} className="text-muted-foreground" />
               <div className="flex flex-col">
@@ -266,7 +268,7 @@ export function MoreActionsSheet({
               onClick={() => setConfirmAction("endFrame")}
               aria-label="End current frame"
               title="End current frame"
-              className="flex items-center sm:flex-col justify-start sm:justify-center p-3 rounded-2xl border border-destructive/40 bg-destructive/15 hover:bg-destructive/25 text-left sm:text-center transition-all cursor-pointer shadow-xs gap-2 group"
+              className="group flex min-w-0 flex-col items-center justify-center rounded-2xl border border-destructive/40 bg-destructive/15 p-2 text-center transition-colors hover:bg-destructive/25 cursor-pointer gap-2"
             >
               <Flag size={16} className="text-destructive group-hover:scale-110 transition-transform" />
               <div className="flex flex-col">
