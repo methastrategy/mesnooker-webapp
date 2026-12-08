@@ -40,3 +40,10 @@ P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involvin
 - Record base value, factor, signed amount, outcome, actual ball-state transition and counterparty in the event/ledger; one atomic undo. Verify final-black frame closure and money before enabling.
 - Open detail: whether special black-and-white positive award is available at every black pot or only on final black; keep it explicitly user-selected, never automatic. Recipient mapping of exceptional penalties remains as in section 3 pending confirmation.
 - Tests: normal black pot +2, special black+white ×2/3/4/5, black foul with other balls vs final sole black ×2/3/4/5, no penalty stacking, only one physical ball transition, cancel and undo, money reconciliation, standard-mode isolation, mobile tap isolation.
+
+## 5. Next-frame order — owner confirmed
+- The player who pots the final black or commits the frame-ending foul on final black opens the next frame.
+- Randomly draw the entire remaining order with that opener fixed; reject cycles in which any player targets the same player as in the immediately preceding frame. This also prevents any player being targeted by the same player.
+- With two players repeating is unavoidable; with three players only the reversed cycle is valid. With four or more randomly select among valid orders, not a fixed rotation.
+- Historical frame target cycles remain unchanged. For non-black manual endings retain the existing opener-selection flow until separately reviewed.
+- Implemented nextFrameOrder in rules.ts and wired newFrame to it; regression tests cover 2–8 players and all opener positions. CI and integration behavior remain to be verified.
