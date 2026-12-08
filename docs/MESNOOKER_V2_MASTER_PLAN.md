@@ -6,7 +6,7 @@ Make table-side scoring fast and reliable on mobile, keep Thai club rules config
 
 ## Baseline evidence
 - Next.js 15, React 19, TypeScript, Tailwind v4, Zustand persistence, Neon/PostgreSQL auth dependencies; Vercel config. README still claims Supabase realtime and dependencies not present in package.json; verify actual behavior before advertising sync/export.
-- src/lib/rules.ts: points 1–7; ball-count brown/black=2, others=1; README says pink/black. Default foul -4/-2 and miss -2/-1. Preserve executable defaults until owner confirms house rules.
+- src/lib/rules.ts: points 1–7; ball-count brown/black=2, others=1; README says pink/black. Default foul -4/-2 and miss -2/-1. Owner has confirmed the ball-count defaults; see SCORING_RULES_SPEC.md for detailed requirements.
 - src/lib/money.ts: target-cycle signed score × rate; rounding flows individually and net separately can violate conservation. Missing/invalid targets can create unbalanced ledger. Optimizer assumes zero-sum and is greedy (at most n-1 transfers, not necessarily globally minimal).
 - src/store/gameStore.ts: archived table fee subtracts equal shares from player balances without crediting a payer; optimizer cannot settle non-zero-sum balances. Need explicit actual payer(s) or external table recipient and exact rounding.
 - CI already runs lint, tsc, Vitest, Next build and Playwright for PRs/main. Keep existing coverage.
@@ -22,6 +22,7 @@ Gate: reproducible baseline and decisions recorded.
 ### P1 — Rules & scoring (P0)
 - [ ] Separate scoring rules from UI and persistence. Distinguish Thai target-cycle house rules from official point values; no implied full WPBSA compliance.
 - [ ] Audit red/colour alternating, last red followed by free colour, respotting, ordered clearing, final black, ties, early end, free ball, foul, snooker hit/miss, skip/reverse/manual turn, break count and target rotation.
+- [ ] Implement owner-confirmed black-only special multiplier (explicit black+white award or black foul; no extra ball removal or double penalty), with small independent star control, preview and atomic undo. Keep international mode separate.
 - [ ] Validate custom values, score units, player counts/IDs and immutable frame/session rule snapshots; review mode/rate edits mid-frame. Preserve historical meaning.
 - [ ] Test undo/redo including frame boundaries, reload, double tap, invalid events and rule changes. 
 Gate: deterministic replay reproduces scores, balls, turn, break and frame status; old sessions readable.
@@ -57,7 +58,7 @@ Gate: backward-compatible data and security regression tests; no unverified clai
 - [ ] Maintain changelog, migration notes and test results. Do not claim passing tests or successful deployment before confirmed.
 
 ## Decision register
-D01: retain existing house-rule values (brown/black=2), document discrepancy; owner confirmation pending.
+D01: owner confirmed brown/black=2, others=1; ordinary foul -2, final sole black foul -4, clean escape miss -1 even on final black, legal escape +1 from actual setter. International points mode to follow official rules; multiplayer mapping remains open.
 D02: use exact satang ledger; no invented table payer.
 D03: retain framework and working components, iterative redesign, mobile-first.
 D04: isolated branch and draft PR; no main writes or production DB migration until verification.
@@ -69,3 +70,6 @@ T01 point/ball modes and custom scores; T02 last red/clearance; T03 negative sco
 
 ## Execution status
 Initial inspection and branch creation complete. All unchecked tasks are planned, not claimed complete. First implementation: exact per-transfer rounding and regression coverage, documentation alignment. Table fee model and broad redesign remain open.
+
+### Owner clarification checkpoint
+See [SCORING_RULES_SPEC.md](SCORING_RULES_SPEC.md). Implement in order: contextual final-black foul and UI parity; explicit black-only special outcomes and multiplier tests; event-level counterparty tracking; official scoring and foul/miss rules with existing multiplayer mapping reviewed; table-fee reconciliation; full redesign and QA. Preserve legacy settled frames. The owner confirmed the scoring discussion is sufficient to start; no automatic production merge before tests and preview verification.
