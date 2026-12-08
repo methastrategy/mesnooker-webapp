@@ -151,6 +151,46 @@ export function buildTargetCycle(count: number): number[] {
   return cycle;
 }
 
+/** Choose a new directed target cycle with the required opener.
+ * For 3–8 players, reject every previous directed edge; among valid cycles
+ * prefer the least-used pairings across the session. Two players cannot
+ * change counterparties. The reversed previous ring provides a safe seed. */
+export function nextFrameOrder<T extends { id: string }>(
+  players: T[],
+  openerIndex: number,
+  history: ReadonlyArray<Readonly<Record<string, string>>> = []
+): T[] {
+  if (players.length < 2) return [...players];
+  const opener = players[openerIndex] ?? players[0];
+  const reversed = [...players].reverse();
+  const at = reversed.indexOf(opener);
+  const seed = [...reversed.slice(at), ...reversed.slice(0, at)];
+  if (players.length === 2 || players.length > 8) return seed;
+  const previous = history[history.length - 1] ??
+    Object.fromEntries(players.map((p, i) => [p.id, players[(i - 1 + players.length) % players.length].id]));
+  const used = (scorer: T, target: T) =>
+    history.reduce((total, cycle) => total + Number(cycle[scorer.id] === target.id), 0);
+  let best: T[] | undefined;
+  let bestCost = Infinity;
+  function search(order: T[], remaining: T[], cost: number) {
+    if (cost >= bestCost) return;
+    if (!remaining.length) {
+      const last = order[order.length - 1];
+      if (previous[opener.id] === last.id) return;
+      const total = cost + used(opener, last);
+      if (total < bestCost) { best = [...order]; bestCost = total; }
+      return;
+    }
+    const last = order[order.length - 1];
+    for (const candidate of remaining) {
+      if (previous[candidate.id] === last.id) continue;
+      search([...order, candidate], remaining.filter((p) => p.id !== candidate.id), cost + used(candidate, last));
+    }
+  }
+  search([opener], seed.slice(1), 0);
+  return best ?? seed;
+}
+
 /* ---------- Break / legal-move engine ---------- */
 
 /** Thai snooker break rule: a turn alternates red → colour → red → colour.
