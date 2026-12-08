@@ -12,12 +12,14 @@ export function BallPad({
   legal,
   ballValues,
   onPot,
+  onBlackSpecial,
   showCount,
   clearingColours,
 }: {
   legal: BallColor[];
   ballValues: Record<BallColor, number>;
   onPot: (ball: BallColor) => void;
+  onBlackSpecial?: () => void;
   showCount?: (ball: BallColor) => number;
   /** true once all reds are gone; only the exact next colour is legal */
   clearingColours?: boolean;
@@ -120,6 +122,9 @@ export function BallPad({
                     selected={isLegal}
                     onClick={() => onPot(c)}
                   />
+                  {c === "black" && isLegal && left > 0 && onBlackSpecial && (
+                    <button type="button" onClick={onBlackSpecial} aria-label="Black ball special multiplier" className="min-h-11 min-w-11 rounded-xl border border-amber-400/50 text-amber-300 font-bold">☆ ×</button>
+                  )}
                   <div className="flex items-center justify-center gap-0.5 rounded-full bg-card/90 px-1.5 min-[420px]:px-2 py-0.5 border border-border/80 shadow-xs">
                     <span className="text-[9px] sm:text-[10px] font-semibold text-foreground/85 leading-tight hidden min-[420px]:inline">
                       {BALL_NAME[c]}
