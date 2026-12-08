@@ -20,8 +20,10 @@ import {
   inferBreakPhase,
   legalBalls,
   getTableFoulValue,
+  internationalFoulAward,
 } from "@/lib/rules";
 import type { BallColor, Player } from "@/types";
+import { computeFrameMoney, mergeRunning } from "@/lib/money";
 
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { playPotSound, playPenaltySound } from "@/lib/sound";
@@ -37,6 +39,8 @@ export function LiveMatch() {
   const allEvents = useGameStore((s) => s.events);
   const players = useGameStore((s) => s.players);
   const configuredMode = useGameStore((s) => s.mode);
+  const moneyRate = useGameStore(s => s.moneyRate);
+  const moneyPer = useGameStore(s => s.moneyPer);
   const mode = frame?.mode ?? configuredMode;
   const ballCounts = useGameStore((s) => s.ballCounts);
   const shooterIndex = useGameStore((s) => s.shooterIndex);
@@ -71,7 +75,7 @@ export function LiveMatch() {
   const replayCandidate = frame?.replayOffer?.requesterId === shooter?.id && !frame?.endedAt
     ? players.find(p => p.id === frame?.replayOffer?.shooterId) : undefined;
   const targetId = replayActive ? frame?.replayVisit?.requesterId : frame?.targetCycle?.[shooter?.id];
-  const foulPenalty = getTableFoulValue(mode, ballCounts, customRules);
+  const internationalScoring = !!frame?.internationalScoring;
   const targetName = players.find((p) => p.id === targetId)?.nickname;
 
   const events = useMemo(
@@ -86,6 +90,8 @@ export function LiveMatch() {
   const legal = useMemo(() => freeBallActive
     ? BALL_ORDER.filter((c) => c !== "red" && ballCounts[c] > 0)
     : legalBalls(phase, ballCounts), [freeBallActive, phase, ballCounts]);
+  const foulPenalty = internationalScoring ? -internationalFoulAward(legal.length === 1 ? legal[0] : undefined) : getTableFoulValue(mode, ballCounts, customRules);
+  const liveBalances = frame && !frame.endedAt ? mergeRunning(running, computeFrameMoney({ mode, players, scores: frame.scores, events, targetCycle: frame.targetCycle, moneyPer, moneyRate }).net) : running;
   const blackSpecialAllowed = mode === "balls" && !freeBallActive && legal.includes("black") && !frame?.endedAt;
   const canStartBreak = phase === BreakPhase.COLOUR;
   const clearingColours = ballCounts.red === 0;
@@ -93,13 +99,13 @@ export function LiveMatch() {
   const nextColour = clearOrderLocked ? legal[0] : undefined;
 
   const ballValues: Record<BallColor, number> = {
-    red: ballValue("red", mode, customRules),
-    yellow: ballValue("yellow", mode, customRules),
-    green: ballValue("green", mode, customRules),
-    brown: ballValue("brown", mode, customRules),
-    blue: ballValue("blue", mode, customRules),
-    pink: ballValue("pink", mode, customRules),
-    black: ballValue("black", mode, customRules),
+    red: ballValue("red", mode, internationalScoring ? null : customRules),
+    yellow: ballValue("yellow", mode, internationalScoring ? null : customRules),
+    green: ballValue("green", mode, internationalScoring ? null : customRules),
+    brown: ballValue("brown", mode, internationalScoring ? null : customRules),
+    blue: ballValue("blue", mode, internationalScoring ? null : customRules),
+    pink: ballValue("pink", mode, internationalScoring ? null : customRules),
+    black: ballValue("black", mode, internationalScoring ? null : customRules),
   };
 
   const handleHaptics = useCallback(() => {
@@ -151,6 +157,10 @@ export function LiveMatch() {
   }, [tap, pot, haptics, freeBallActive]);
 
   const scoringAction = useCallback((kind: "foul" | "miss" | "solve", verb: string, value: string, tone: ToastTone) => {
+    if (internationalScoring && kind !== "solve" && legal.length > 1) {
+      setFoulOptionsOpen(true);
+      return;
+    }
     tap("penalty");
     applyScoring(kind);
     const freshFrames = useGameStore.getState().frames;
@@ -162,8 +172,10 @@ export function LiveMatch() {
       return;
     }
     const next = nextShooter();
-    setToast({ id: Date.now(), msg: `${verb} ${value} · → ${next?.nickname ?? "next"}`, tone });
-  }, [tap, applyScoring, haptics, nextShooter]);
+    const latest = useGameStore.getState().events.filter(e => e.type !== "end_turn").at(-1);
+    const effective = latest?.scoreRecipientId ? `+${latest.scoreDelta} → ${latest.targetName}` : latest?.points ?? value;
+    setToast({ id: Date.now(), msg: `${verb} ${effective} · → ${next?.nickname ?? "next"}`, tone });
+  }, [tap, applyScoring, haptics, nextShooter, internationalScoring, legal]);
 
   const handleEndFrame = useCallback(() => {
     endFrame();
@@ -245,14 +257,16 @@ export function LiveMatch() {
           <TurnHeader
             shooter={shooter}
             targetName={targetName}
+            activeTargetId={targetId}
+            replayActive={replayActive}
             breakCount={breakCount}
-            runningMoney={running[shooter?.id] ?? 0}
+            runningMoney={liveBalances[shooter?.id] ?? 0}
             isClearing={clearOrderLocked}
             clearingLabel={nextColour ? BALL_NAME[nextColour] : undefined}
             players={players}
             shooterIndex={shooterIndex}
             scores={frame.scores}
-            runningBalances={running}
+            runningBalances={liveBalances}
             canStartBreak={canStartBreak}
             frames={frames}
             targetCycle={frame?.targetCycle}
@@ -313,6 +327,7 @@ export function LiveMatch() {
             <ControlDock
               mode={mode}
               foulPenalty={foulPenalty}
+              internationalScoring={internationalScoring}
               replayActive={replayActive}
               onFoul={() => scoringAction("foul", "Foul", String(foulPenalty), "danger")}
               onMiss={() => scoringAction("miss", "Snooker miss", mode === "points" ? "-2" : "-1", "danger")}
@@ -376,6 +391,8 @@ export function LiveMatch() {
         onClose={() => setFoulOptionsOpen(false)}
         mode={mode}
         housePenalty={Math.abs(foulPenalty)}
+        internationalScoring={internationalScoring}
+        minimumPenalty={Math.abs(foulPenalty)}
         onApplyFoul={(points, playAgainShot) => {
           tap("penalty");
           foulWithOptions({ points, playAgain: playAgainShot });
