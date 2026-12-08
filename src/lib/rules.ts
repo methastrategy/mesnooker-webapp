@@ -130,6 +130,14 @@ export function getTableFoulValue(
   return mode === "balls" && isOnlyBlackLeft(counts) ? -4 : getFoulValue(mode, customRules);
 }
 
+/** Official foul award: max of nominated ball and highest applicable ball
+ * involved, with minimum four; explicit seven-point offences may be selected.
+ * The app records the referee/player decision, not the physical shot itself. */
+export function internationalFoulAward(ballOn?: BallColor, involved?: BallColor, selected?: number): number {
+  const chosen = Number.isFinite(selected) ? Math.round(Math.abs(selected!)) : 4;
+  return Math.min(7, Math.max(4, ballOn ? POINTS_RULES[ballOn] : 0, involved ? POINTS_RULES[involved] : 0, chosen));
+}
+
 /** Snooker miss penalty (negative value) for the given mode */
 export function getMissValue(mode: GameMode, customRules?: import("@/types").CustomRulesConfig | null): number {
   if (customRules?.[mode]?.miss !== undefined) {
