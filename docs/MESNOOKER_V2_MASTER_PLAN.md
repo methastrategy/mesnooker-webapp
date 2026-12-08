@@ -1,0 +1,71 @@
+# meSnooker V2 — Master implementation plan
+Date: 2026-12-09 | Branch: revamp/mesnooker-v2 | Production: main (protected by review process)
+
+## Objective
+Make table-side scoring fast and reliable on mobile, keep Thai club rules configurable, make every baht auditable, and retain existing sessions and history. Do not rebuild working components without a demonstrated reason.
+
+## Baseline evidence
+- Next.js 15, React 19, TypeScript, Tailwind v4, Zustand persistence, Neon/PostgreSQL auth dependencies; Vercel config. README still claims Supabase realtime and dependencies not present in package.json; verify actual behavior before advertising sync/export.
+- src/lib/rules.ts: points 1–7; ball-count brown/black=2, others=1; README says pink/black. Default foul -4/-2 and miss -2/-1. Preserve executable defaults until owner confirms house rules.
+- src/lib/money.ts: target-cycle signed score × rate; rounding flows individually and net separately can violate conservation. Missing/invalid targets can create unbalanced ledger. Optimizer assumes zero-sum and is greedy (at most n-1 transfers, not necessarily globally minimal).
+- src/store/gameStore.ts: archived table fee subtracts equal shares from player balances without crediting a payer; optimizer cannot settle non-zero-sum balances. Need explicit actual payer(s) or external table recipient and exact rounding.
+- CI already runs lint, tsc, Vitest, Next build and Playwright for PRs/main. Keep existing coverage.
+
+## Phases and acceptance gates
+### P0 — Baseline & safeguards (P0)
+- [x] Inventory routes, domain code, documentation and CI workflow; identify initial defects.
+- [x] Create isolated branch; preserve main and existing stored data.
+- [ ] Record baseline commit, baseline CI outcomes, deployment/preview URL and open findings.
+- [ ] Define supported player counts, 6/10/15-red variants, and house-rule matrix; use current implementation as compatibility baseline, not official competition rules.
+Gate: reproducible baseline and decisions recorded.
+
+### P1 — Rules & scoring (P0)
+- [ ] Separate scoring rules from UI and persistence. Distinguish Thai target-cycle house rules from official point values; no implied full WPBSA compliance.
+- [ ] Audit red/colour alternating, last red followed by free colour, respotting, ordered clearing, final black, ties, early end, free ball, foul, snooker hit/miss, skip/reverse/manual turn, break count and target rotation.
+- [ ] Validate custom values, score units, player counts/IDs and immutable frame/session rule snapshots; review mode/rate edits mid-frame. Preserve historical meaning.
+- [ ] Test undo/redo including frame boundaries, reload, double tap, invalid events and rule changes. 
+Gate: deterministic replay reproduces scores, balls, turn, break and frame status; old sessions readable.
+
+### P2 — Financial ledger & settlement (P0)
+- [ ] Normalize each monetary transaction to integer satang once, use same amount for debit and credit; validate rates, target IDs/cycle and finite values.
+- [ ] Derive running ledger from completed frames; ensure no duplicate finalization and no silent missing targets; support negative scores.
+- [ ] Separate winnings, table fees, who paid table, final balance and transfers. Split fee in whole satang with deterministic remainder; credit actual payer(s) or use explicit external recipient. Do not infer payer for legacy data. Show unresolved fee separately and block false settled states.
+- [ ] Reconcile pending/partial/paid/reversed transfers with outstanding balances; avoid mutating paid obligations silently when fees or rules change; PromptPay QR amount matches residual.
+- [ ] Test 2–8 players, fractional rates, zero/negative scores, fees 100/3, multiple payers, archived payments, reload, history exports and conservation.
+Gate: internal ledger sums to zero including explicit external recipient if relevant; transfers reconcile every satang and paid status is auditable.
+
+### P3 — Product flow and redesign (P1)
+- [ ] Mobile-first design system: dark felt charcoal, restrained emerald action, amber financial highlight, semantic red/green with text, readable Thai/English numerals, consistent type/spacing; light mode only if justified by existing preferences.
+- [ ] Home: resume match as primary; quick start, recent sessions, stats shortcut. Setup: players/roster → rule preset → rate/reds/order → review; expose advanced rules without clutter.
+- [ ] Live match: fixed shooter/target and score; compact adaptive scoreboard (2–8 players, no horizontal page scroll), legal ball pad and accessible labelled balls, next-turn/undo reachable by thumb, foul/free-ball/miss in clear contextual actions; progressive disclosure for event log and money. Prevent accidental taps, show success/errors.
+- [ ] Frame summary: winner/tie, breakdown, next frame vs end session; settlement: who pays whom, table payer selection, pending totals, QR and partial payments.
+- [ ] History/stats/player/settings: searchable history, frame drilldown, export, clear money units, safe destructive actions and bilingual settings.
+- [ ] Keep existing mascot only where appropriate, reduced motion, safe areas, touch targets >=44 CSS px where feasible; keyboard/focus, contrast and 320–430px responsive test, plus tablet/desktop.
+Gate: common scoring action one tap; no layout overflow; all existing functional flows preserved; browser screenshots at representative widths.
+
+### P4 — Data, security and performance (P1)
+- [ ] Map local Zustand persistence, schema versions and migrations, auth routes, Neon DB and actual sync scope. Backup/export before migrations; no production database edits without verified backup/rollback.
+- [ ] Audit server-side session checks, password hashing, rate limits, input validation, authorization, SQL parameterization, secrets, promptpay identifiers, PWA caching of private responses; no secret values in logs.
+- [ ] Verify offline/reload and service-worker cache invalidation; clarify single-device vs real-time sync. Avoid introducing a paid service or new dependencies without need.
+- [ ] Measure bundle and interaction performance; remove dead code only after evidence; correct stale README/deploy docs.
+Gate: backward-compatible data and security regression tests; no unverified claims about sync.
+
+### P5 — Release & QA (P0 release gate)
+- [ ] Add targeted Vitest regressions; full lint, tsc, unit, build and Playwright via existing CI.
+- [ ] Review diff, run mobile and desktop journeys, verify Vercel preview if available, smoke test auth/setup/live/history/settlement and PWA.
+- [ ] Open draft PR for CI/preview; fix failures; mark ready only after acceptance gates. Merge only after verified green CI and preview; verify actual production deploy and rollback plan.
+- [ ] Maintain changelog, migration notes and test results. Do not claim passing tests or successful deployment before confirmed.
+
+## Decision register
+D01: retain existing house-rule values (brown/black=2), document discrepancy; owner confirmation pending.
+D02: use exact satang ledger; no invented table payer.
+D03: retain framework and working components, iterative redesign, mobile-first.
+D04: isolated branch and draft PR; no main writes or production DB migration until verification.
+D05: preserve historical data; never recalculate past rules without explicit migration.
+D06: no new paid subscriptions or dependencies by default.
+
+## Initial test cases
+T01 point/ball modes and custom scores; T02 last red/clearance; T03 negative scores; T04 target cycle 2–8; T05 fractional-rate zero-sum; T06 missing target; T07 fee remainder/payer/external; T08 partial payment/undo; T09 reload/migration; T10 full match E2E; T11 320/360/390/430/tablet/desktop; T12 bilingual and keyboard; T13 auth/offline/cache; T14 build and preview.
+
+## Execution status
+Initial inspection and branch creation complete. All unchecked tasks are planned, not claimed complete. First implementation: exact per-transfer rounding and regression coverage, documentation alignment. Table fee model and broad redesign remain open.
