@@ -9,12 +9,12 @@ Source: https://www.worldsnooker.com/rules/fouls-and-penalty-points/
 For multiplayer Thai target-cycle money games using international point values, the mapping of official opponent awards to the existing monetary target cycle must be explicitly defined; the official two-player rules alone do not define that mapping.
 
 ## 2. Owner's house ball-count mode
-Red, yellow, green, blue, pink = 1; brown and black = 2. Normal foul = -2, except a foul on black (black is the ball on) = -4, as confirmed by the owner.
+Red, yellow, green, blue, pink = 1; brown and black = 2. Normal foul = -2, except an actual foul when only the final black remains on the table = -4. A foul while black is the ball on but other object balls remain = -2. The clean no-contact snooker escape exception remains -1 even on the final black.
 When a player is snookered:
 - Successfully hits the correct ball legally: +1, collected specifically from the actual player who laid the snooker (normally the previous shooter).
 - Misses every object ball, no wrong-colour contact, cue ball not pocketed, no other foul: -1 only.
 - Wrong ball first contact or cue ball pocketed while attempting escape: -2 only (not -1 plus -2).
-- If other fouls occur, treat as normal foul; black-ball foul uses -4 rather than -2. Clarify whether black-ball foul overrides the clean no-contact escape exception (-1); do not stack penalties.
+- If other fouls occur, treat as normal foul; actual foul on the final sole black uses -4 rather than -2. Clean no-contact escape with no other foul remains -1 even on final black. Do not stack penalties.
 These are house rules, not official WPBSA scoring.
 
 ## 3. Audit findings and implementation requirements
@@ -27,5 +27,5 @@ These are house rules, not official WPBSA scoring.
 - Open questions: recipient of -1/-2 house penalties if setter differs from normal money target; whether legal escape plus pot earns both; how international scoring interacts with multiplayer monetary target cycle. Do not invent answers or change legacy settled history.
 
 ## Test scenarios
-B01: every ball value; B02: normal foul -2; B03: legal escape +1 with explicit setter; B04: clean no-contact miss -1; B05: wrong ball first -2; B06: in-off -2; B07: wrong contact + in-off one -2; B08: setter differs from fixed target; B09: undo/reload restores exact money and state; B10: black-ball foul -4 vs ordinary foul -2; B11: black-ball escape overlap requires owner confirmation.
+B01: every ball value; B02: normal foul -2; B03: legal escape +1 with explicit setter; B04: clean no-contact miss -1; B05: wrong ball first -2; B06: in-off -2; B07: wrong contact + in-off one -2; B08: setter differs from fixed target; B09: undo/reload restores exact money and state; B10: actual foul with only final black remaining -4; B11: foul when black is on but other object balls remain -2; B12: clean no-contact escape on final black -1; B13: actual escape foul on final black -4 (apply final-black rule, no stacking).
 P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involving blue 5, pink 6, black 7 where applicable; P04: legal escape without pot scores 0; P05: foul-and-a-miss not an additional independent penalty; P06: official opponent receives penalty points.
