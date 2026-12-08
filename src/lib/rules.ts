@@ -115,6 +115,21 @@ export function getFoulValue(mode: GameMode, customRules?: import("@/types").Cus
   return FOUL_VALUES[mode];
 }
 
+/** True only when one black and no other object balls remain. */
+export function isOnlyBlackLeft(counts: BallCounts): boolean {
+  return counts.black === 1 && BALL_ORDER.every((ball) => ball === "black" || counts[ball] === 0);
+}
+
+/** House foul rule: final sole black is a four-ball penalty, regardless of the normal custom foul value.
+ * Points mode remains on its existing path until the international scoring migration. */
+export function getTableFoulValue(
+  mode: GameMode,
+  counts: BallCounts,
+  customRules?: import("@/types").CustomRulesConfig | null
+): number {
+  return mode === "balls" && isOnlyBlackLeft(counts) ? -4 : getFoulValue(mode, customRules);
+}
+
 /** Snooker miss penalty (negative value) for the given mode */
 export function getMissValue(mode: GameMode, customRules?: import("@/types").CustomRulesConfig | null): number {
   if (customRules?.[mode]?.miss !== undefined) {
