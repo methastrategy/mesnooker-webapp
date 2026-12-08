@@ -253,7 +253,7 @@ export function LiveMatch() {
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-y-auto overscroll-contain">
       {/* ══════════ MATCH COCKPIT CONTAINER (ZERO SCROLL IN BOTH ORIENTATIONS) ══════════ */}
-      <div className="flex min-h-full flex-col justify-between gap-2 sm:gap-4 landscape:grid landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] landscape:items-center">
+      <div className="flex min-h-full flex-col gap-3 sm:gap-4 landscape:grid landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] landscape:items-center">
         
         {/* Top in Portrait / Left Column in Landscape: Scoreboard Podium */}
         <div className="w-full shrink-0 landscape:h-full landscape:flex landscape:flex-col landscape:justify-center">
@@ -278,7 +278,7 @@ export function LiveMatch() {
         </div>
 
         {/* Middle & Bottom in Portrait / Right Column in Landscape: Ball Rack & Big Control Deck */}
-        <div className="w-full flex flex-col justify-between gap-1.5 sm:gap-2.5 landscape:h-full landscape:justify-center">
+        <div className="w-full flex min-w-0 flex-col gap-2 sm:gap-3 landscape:h-full landscape:justify-center">
           
           {/* Active Free Ball Glow Banner */}
           {freeBallActive && (
