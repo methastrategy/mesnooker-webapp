@@ -73,3 +73,18 @@ Initial inspection and branch creation complete. All unchecked tasks are planned
 
 ### Owner clarification checkpoint
 See [SCORING_RULES_SPEC.md](SCORING_RULES_SPEC.md). Implement in order: contextual final-black foul and UI parity; explicit black-only special outcomes and multiplier tests; event-level counterparty tracking; official scoring and foul/miss rules with existing multiplayer mapping reviewed; table-fee reconciliation; full redesign and QA. Preserve legacy settled frames. The owner confirmed the scoring discussion is sufficient to start; no automatic production merge before tests and preview verification.
+
+### Revised execution order — replay and counterparty audit
+1. Domain model first: keep immutable frame target cycle; define per-visit replay context and per-event counterparty, signed score, multiplier, actual ball transition. Persist with migration; preserve old frame history.
+2. Money engine: compute ledger from explicit events for new versioned frames, validate all participants, use integer satang; legacy score-derived settlement only for legacy frames. Switch all live, end-frame, archive, concede and export paths together. Do not switch only the UI or double-count events and totals.
+3. Turn state machine: normal visit → violation → next player's decision → optional replay visit → return to requester; final-black ending overrides. Integrate randomized next-frame ring already committed, and verify actual opener.
+4. Contextual rules: sole-black foul -4, clean miss -1 only outside replay, black multiplier explicit; split international scoring and penalty awards from Thai house rules. Resolve official multiplayer point-to-money policy before claiming full compliance.
+5. UI: context-only “ให้ [name] แทงต่อ” button beside turn controls after foul/miss; display temporary scoring opponent and return player, disable irrelevant escape actions; then redesign all routes. Existing hidden playAgain action only rewinds shooter and must be replaced or routed to the same validated state machine.
+6. Add regression scenarios R01–R11 from scoring spec; complete CI + preview + mobile tests before merge. Existing commits for rotation and satang are unverified by CI; no production release yet.
+
+### Reasonableness checks
+- A temporary replay opponent must not change the previous or future normal ring. Score and transfer direction are distinct; one event has one effective counterparty.
+- All monetary inflows equal outflows in satang; verify original penalty remains once, replay pot and replay foul are separate. Table fee is a separate obligation.
+- A button cannot fix incorrect settlement; domain and ledger integration precede exposing the control.
+- Full-ball visibility is physically arranged by players, not detected by the app. The house rule is distinct from international play again.
+- Black-related multiplier never represents multiple physical pots. No stacking of penalties or re-opening a completed frame accidentally.
