@@ -1,4 +1,4 @@
-import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player } from "@/types";
+import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player, GameEvent } from "@/types";
 import { ballValue } from "./rules";
 
 export interface MoneyResult {
@@ -48,10 +48,43 @@ export function computeFrameMoney(args: {
   targetCycle: Record<string, string>;
   moneyPer: MoneyRateUnit;
   moneyRate: number;
+  /** New events carry their actual counterparty. Legacy score-only callers still work. */
+  events?: readonly Pick<GameEvent, "playerId" | "targetId" | "type" | "points" | "undone">[];
 }): MoneyResult {
-  const { players, scores, targetCycle, moneyRate, moneyPer, ballCounts } = args;
+  const { players, scores, targetCycle, moneyRate, moneyPer, ballCounts, events = [] } = args;
   const net: Record<string, number> = Object.fromEntries(players.map((p) => [p.id, 0]));
   const flows: MoneyResult["flows"] = [];
+
+  const ids = new Set(players.map(p => p.id));
+  if (ids.size !== players.length || !Number.isFinite(moneyRate) || moneyRate < 0) {
+    throw new Error("Invalid frame money inputs");
+  }
+  const accounted: Record<string, number> = {};
+  const post = (id: string, targetId: string | undefined, units: number) => {
+    if (!Number.isFinite(units)) throw new Error("Invalid score");
+    if (units === 0) return;
+    if (!targetId || !ids.has(id) || !ids.has(targetId) || id === targetId) {
+      throw new Error("Invalid scoring counterparty");
+    }
+    const rawValue = units * moneyRate;
+    const value = Math.sign(rawValue) * Math.round((Math.abs(rawValue) + Number.EPSILON) * 100);
+    if (!Number.isSafeInteger(value)) throw new Error("Invalid monetary amount");
+    if (value === 0) return;
+    net[id] += value;
+    net[targetId] -= value;
+    flows.push(value > 0
+      ? { fromId: targetId, toId: id, amount: value / 100 }
+      : { fromId: id, toId: targetId, amount: -value / 100 });
+  };
+
+  // Post explicit shot events exactly once. Counterparties are frozen on the
+  // event, so a temporary replay visit cannot rewrite earlier obligations.
+  for (const event of events) {
+    if (event.undone || !["pot", "foul", "snooker_miss", "snooker_hit"].includes(event.type)) continue;
+    if (!ids.has(event.playerId)) throw new Error("Unknown scorer");
+    post(event.playerId, event.targetId ?? targetCycle[event.playerId], event.points);
+    accounted[event.playerId] = (accounted[event.playerId] ?? 0) + event.points;
+  }
 
   for (const p of players) {
     const id = p.id;
@@ -74,23 +107,9 @@ export function computeFrameMoney(args: {
           (bc.black ?? 0) * 2;
       }
     }
-    units = units ?? 0;
-    // Quantize once per transfer; debit and credit must use identical satang.
-    const rawValue = units * moneyRate;
-    const value = Math.sign(rawValue) * Math.round((Math.abs(rawValue) + Number.EPSILON) * 100);
-
-    if (value === 0) continue;
-
-    net[id] = (net[id] ?? 0) + value;
-    const targetId = targetCycle[id];
-    if (targetId) {
-      net[targetId] = (net[targetId] ?? 0) - value;
-      if (value > 0) {
-        flows.push({ fromId: targetId, toId: id, amount: value / 100 });
-      } else {
-        flows.push({ fromId: id, toId: targetId, amount: -value / 100 });
-      }
-    }
+    // Residual accommodates legacy snapshots / manually restored score totals
+    // without double-counting recorded events.
+    post(id, targetCycle[id], (units ?? accounted[id] ?? 0) - (accounted[id] ?? 0));
   }
 
   // The accumulator is integer satang; public balances remain in baht.
