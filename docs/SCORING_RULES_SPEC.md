@@ -1,0 +1,31 @@
+# Scoring rules specification — owner confirmation, 2026-12-09
+
+This supersedes the pending default-ball-value question (D01) in the V2 master plan. This is a specification, not a claim that the engine implements it yet.
+
+## 1. International points mode
+Legal pot values: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7.
+Follow official snooker rules for scoring, fouls, free ball and foul-and-a-miss. Fouls award the opponent penalty points, generally the higher applicable value of ball on/ball involved with a minimum of 4 and maximum of 7, subject to specific official foul provisions. Do not subtract a fixed 4 from striker or award an automatic +1 for a legal snooker escape in international mode. A legal escape with no pot does not itself score. Foul-and-a-miss is not a separate flat -2 penalty.
+Source: https://www.worldsnooker.com/rules/fouls-and-penalty-points/
+For multiplayer Thai target-cycle money games using international point values, the mapping of official opponent awards to the existing monetary target cycle must be explicitly defined; the official two-player rules alone do not define that mapping.
+
+## 2. Owner's house ball-count mode
+Red, yellow, green, blue, pink = 1; brown and black = 2. Normal foul = -2.
+When a player is snookered:
+- Successfully hits the correct ball legally: +1, collected specifically from the actual player who laid the snooker (normally the previous shooter).
+- Misses every object ball, no wrong-colour contact, cue ball not pocketed, no other foul: -1 only.
+- Wrong ball first contact or cue ball pocketed while attempting escape: -2 only (not -1 plus -2).
+- If other fouls occur, treat as normal foul; clarify unusual simultaneous events before finalizing.
+These are house rules, not official WPBSA scoring.
+
+## 3. Audit findings and implementation requirements
+- src/lib/rules.ts already has correct brown/black defaults and -2 foul/-1 miss for ball mode. README discrepancy was corrected in prior commit.
+- src/store/gameStore.ts snookerHit and applyScoring use fixed targetCycle rather than explicitly recording who laid the snooker. This is unsafe when actual previous shooter differs (reverse/skip/manual changes). Track actual setter ID, use that ID on the event and monetary posting; do not change unrelated pot targets.
+- Current frame money primarily aggregates scores by player and fixed target; exceptional counterparty requires event-level ledger or equivalent separately reconciled adjustment to avoid misallocation or double counting.
+- Points mode existing fixed -4 and -2 miss and shared +1 solve behavior need separate international rules path and official penalty recipient.
+- UI: distinguish legal escape +1, clean miss -1, escape foul -2; prevent stacking penalties for one shot. International mode must not expose house-only bonus as official scoring.
+- Verify undo/redo, reverse, skip, manual shooter, frame restart, reload, and historical compatibility.
+- Open questions: recipient of -1/-2 house penalties if setter differs from normal money target; whether legal escape plus pot earns both; how international scoring interacts with multiplayer monetary target cycle. Do not invent answers or change legacy settled history.
+
+## Test scenarios
+B01: every ball value; B02: normal foul -2; B03: legal escape +1 with explicit setter; B04: clean no-contact miss -1; B05: wrong ball first -2; B06: in-off -2; B07: wrong contact + in-off one -2; B08: setter differs from fixed target; B09: undo/reload restores exact money and state.
+P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involving blue 5, pink 6, black 7 where applicable; P04: legal escape without pot scores 0; P05: foul-and-a-miss not an additional independent penalty; P06: official opponent receives penalty points.
