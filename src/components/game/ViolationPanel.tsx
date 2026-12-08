@@ -13,18 +13,22 @@ import type { GameMode } from "@/types";
  */
 export function ViolationPanel({
   mode,
+  foulPenalty,
+  replayActive = false,
   onFoul,
   onMiss,
   onSolve,
   onOpenFoulOptions,
 }: {
   mode: GameMode;
+  foulPenalty?: number;
+  replayActive?: boolean;
   onFoul: () => void;
   onMiss: () => void;
   onSolve: () => void;
   onOpenFoulOptions?: () => void;
 }) {
-  const foulValue = mode === "points" ? "−4" : "−2";
+  const foulValue = `−${Math.abs(foulPenalty ?? (mode === "points" ? -4 : -2))}`;
   const missValue = mode === "points" ? "−2" : "−1";
 
   return (
@@ -68,6 +72,7 @@ export function ViolationPanel({
       {/* 2. Miss — Violation Amber Keycap */}
       <ActionButton
         tone="violation"
+        disabled={replayActive}
         onClick={onMiss}
         aria-label={`Snooker miss ${missValue} (Press M)`}
         className="flex-col gap-0.5 sm:gap-1 px-1 sm:px-3 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-full rounded-2xl bg-violation/15 hover:bg-violation/25 border-violation/40 transition-all cursor-pointer"
@@ -87,6 +92,7 @@ export function ViolationPanel({
       {/* 3. Solve — Emerald / Gold Escape Keycap */}
       <ActionButton
         tone="gold"
+        disabled={replayActive}
         onClick={onSolve}
         aria-label="Solve snooker escape +1 (Press S)"
         className="flex-col gap-0.5 sm:gap-1 px-1 sm:px-3 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-full rounded-2xl bg-amber-500/20 text-amber-300 border-amber-400/50 hover:bg-amber-500/30 transition-all shadow-xs cursor-pointer"
