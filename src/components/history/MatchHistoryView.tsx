@@ -17,7 +17,7 @@ import { Badge, Button } from "@/components/ui";
 import { HistorySessionSheet } from "@/components/history/HistorySessionSheet";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { formatMoney, formatDateTime } from "@/lib/utils";
-import { optimizeTransfers } from "@/lib/money";
+import { optimizeTransfers, archivedSettlementBalances } from "@/lib/money";
 import { t } from "@/lib/i18n";
 import type { ArchivedGame, GameMode } from "@/types";
 
@@ -209,7 +209,7 @@ export function MatchHistoryView() {
                 g.moneyPer === "ball"
                   ? `${formatMoney(g.moneyRate)}/ball`
                   : `${formatMoney(g.moneyRate)}/pt`;
-              const paid = optimizeTransfers(g.balances, g.players);
+              const paid = optimizeTransfers(archivedSettlementBalances(g), g.players);
               const shown = paid.slice(0, 2);
               const extra = paid.length - shown.length;
               const openDetails = () => setSelected(g);
