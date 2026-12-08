@@ -1,4 +1,4 @@
-import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player, GameEvent } from "@/types";
+import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player, GameEvent, ArchivedGame } from "@/types";
 import { ballValue } from "./rules";
 
 export interface MoneyResult {
@@ -186,4 +186,36 @@ export function potMoney(
   moneyRate: number
 ): number {
   return ballValue(ball, mode) * moneyRate;
+}
+/** Split fee in whole satang, crediting the person who actually paid it.
+ * With no confirmed payer the internal game balances remain unchanged. */
+export function tableFeeSettlement(raw: Record<string, number>, players: Player[], fee: number, payerId?: string) {
+  if (!Number.isFinite(fee) || fee < 0 || !Number.isSafeInteger(Math.round(fee * 100))) {
+    throw new Error("Invalid table fee");
+  }
+  const ids = [...new Set(players.map(p => p.id))].sort();
+  const feeSatang = Math.round(fee * 100);
+  const balances = Object.fromEntries(ids.map(id => [id, Math.round((raw[id] ?? 0) * 100)]));
+  const shares: Record<string, number> = {};
+  const payerConfirmed = !!payerId && ids.includes(payerId);
+  if (ids.length) {
+    const each = Math.floor(feeSatang / ids.length);
+    const remainder = feeSatang % ids.length;
+    ids.forEach((id, i) => {
+      const share = each + Number(i < remainder);
+      shares[id] = share / 100;
+      if (payerConfirmed) balances[id] -= share;
+    });
+    if (payerConfirmed && payerId) balances[payerId] += feeSatang;
+  }
+  for (const id of ids) balances[id] /= 100;
+  return { balances, shares, unresolved: feeSatang > 0 && !payerConfirmed };
+}
+
+/** Legacy fees lacking a payer must not be treated as balanced transfers. */
+export function archivedSettlementBalances(game: ArchivedGame): Record<string, number> {
+  if (game.tableFee > 0 && !game.players.some(p => p.id === game.tableFeePayerId)) {
+    return game.rawBalances;
+  }
+  return game.balances;
 }
