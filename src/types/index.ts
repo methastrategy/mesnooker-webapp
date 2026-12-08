@@ -65,6 +65,9 @@ export interface GameEvent {
   /** Explicit house-rule scoring factor; not a physical ball count. */
   multiplier?: number;
   basePoints?: number;
+  /** Optional scoreboard recipient/delta, distinct from signed money units. */
+  scoreRecipientId?: string;
+  scoreDelta?: number;
   points: number;
   breakValue?: number;
   frameId: string;
@@ -93,6 +96,8 @@ export interface FrameSnapshot {
   startedAt: number;
   endedAt?: number;
   mode: GameMode;
+  /** New points frames use opponent awards; old frames retain historical semantics. */
+  internationalScoring?: boolean;
   /** playerId -> points */
   scores: Record<string, number>;
   /** net money result per player for this frame */
