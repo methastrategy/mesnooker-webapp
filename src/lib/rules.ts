@@ -151,14 +151,16 @@ export function buildTargetCycle(count: number): number[] {
   return cycle;
 }
 
-/** Choose a new directed target cycle with the required opener.
- * For 3–8 players, reject every previous directed edge; among valid cycles
- * prefer the least-used pairings across the session. Two players cannot
- * change counterparties. The reversed previous ring provides a safe seed. */
+/** Randomly choose a valid directed target cycle while retaining the opener.
+ * Every player must have a different target from the immediately preceding
+ * frame. Since each target appears exactly once, every payer also has a new
+ * incoming scorer. With two players, a repeat is mathematically unavoidable.
+ * Enumerate at most 7! candidate orders for the supported 2–8 player range. */
 export function nextFrameOrder<T extends { id: string }>(
   players: T[],
   openerIndex: number,
-  history: ReadonlyArray<Readonly<Record<string, string>>> = []
+  history: ReadonlyArray<Readonly<Record<string, string>>> = [],
+  random: () => number = Math.random
 ): T[] {
   if (players.length < 2) return [...players];
   const opener = players[openerIndex] ?? players[0];
@@ -168,27 +170,20 @@ export function nextFrameOrder<T extends { id: string }>(
   if (players.length === 2 || players.length > 8) return seed;
   const previous = history[history.length - 1] ??
     Object.fromEntries(players.map((p, i) => [p.id, players[(i - 1 + players.length) % players.length].id]));
-  const used = (scorer: T, target: T) =>
-    history.reduce((total, cycle) => total + Number(cycle[scorer.id] === target.id), 0);
-  let best: T[] | undefined;
-  let bestCost = Infinity;
-  function search(order: T[], remaining: T[], cost: number) {
-    if (cost >= bestCost) return;
+  const valid: T[][] = [];
+  function search(order: T[], remaining: T[]) {
     if (!remaining.length) {
-      const last = order[order.length - 1];
-      if (previous[opener.id] === last.id) return;
-      const total = cost + used(opener, last);
-      if (total < bestCost) { best = [...order]; bestCost = total; }
+      if (previous[opener.id] !== order[order.length - 1].id) valid.push(order);
       return;
     }
     const last = order[order.length - 1];
     for (const candidate of remaining) {
       if (previous[candidate.id] === last.id) continue;
-      search([...order, candidate], remaining.filter((p) => p.id !== candidate.id), cost + used(candidate, last));
+      search([...order, candidate], remaining.filter((p) => p.id !== candidate.id));
     }
   }
-  search([opener], seed.slice(1), 0);
-  return best ?? seed;
+  search([opener], seed.slice(1));
+  return valid.length ? valid[Math.floor(random() * valid.length)] : seed;
 }
 
 /* ---------- Break / legal-move engine ---------- */
