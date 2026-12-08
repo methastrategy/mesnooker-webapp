@@ -140,7 +140,7 @@ interface GameStore extends PersistShape {
   snookerHit: () => void;
   /** one composite scoring action (foul/miss/solve) that ALSO auto-advances the
    *  turn, so a single Undo reverts the whole "wrong press" to before it */
-  applyScoring: (kind: "foul" | "miss" | "solve") => void;
+  applyScoring: (kind: "foul" | "miss" | "solve", setterId?: string) => void;
   endTurn: () => void;
   undo: () => void;
   redo: () => void;
@@ -624,7 +624,7 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt || (f.mode === "balls" && f.replayVisit)) return;
-        if (f.internationalScoring) return get().applyScoring("solve");
+        if (f.internationalScoring || f.mode === "balls") return get().applyScoring("solve");
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
         f.replayOffer = undefined;
@@ -649,7 +649,7 @@ export const useGameStore = create<GameStore>()(
       // One composite tap: scoring event + auto end-turn + advance in a SINGLE
       // snapshot, so one Undo reverts the whole "wrong press" (foul AND the
       // turn that passed) back to the instant before.
-      applyScoring: (kind) => {
+      applyScoring: (kind, setterId) => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
         const n = st.players.length;
@@ -658,6 +658,13 @@ export const useGameStore = create<GameStore>()(
         if (!scorer) return;
         if (f.mode === "balls" && f.replayVisit && kind === "solve") return;
         if (f.mode === "balls" && f.replayVisit && kind === "miss") kind = "foul";
+        // The actual setter can differ from the regular target after manual or
+        // exceptional turns. Do not silently assume the normal target.
+        const previousVisit = [...st.events].reverse().find(e => e.frameId === f.id && !e.undone && e.type === "end_turn");
+        const actualSetter = f.mode === "balls" && kind === "solve"
+          ? st.players.find(p => p.id === (setterId ?? previousVisit?.playerId) && p.id !== scorer.id)
+          : undefined;
+        if (f.mode === "balls" && kind === "solve" && !actualSetter) return;
         pushUndo(st);
         f.replayOffer = undefined;
 
@@ -681,7 +688,7 @@ export const useGameStore = create<GameStore>()(
         const scoreId = awardTo?.id ?? scorer.id;
         const scoreDelta = awardTo ? -points : points;
         f.scores[scoreId] = (f.scores[scoreId] ?? 0) + scoreDelta;
-        const targetId = awardTo?.id ?? scoringTarget(f, scorer.id);
+        const targetId = awardTo?.id ?? actualSetter?.id ?? scoringTarget(f, scorer.id);
 
         const evt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
@@ -948,7 +955,7 @@ export const useGameStore = create<GameStore>()(
 
       newFrame: () => {
         const st = get();
-        if (!st.session) return;
+        if (!st.session || !st.frames[st.frames.length - 1]?.endedAt) return;
         // Fix the designated opener and randomly draw a cycle without repeated directed pairings.
         const openerIdx = st.session.nextFrameFirstShooter ?? 0;
         const rotated = nextFrameOrder(st.players, openerIdx, st.frames.map((f) => f.targetCycle));
@@ -1107,7 +1114,13 @@ export const useGameStore = create<GameStore>()(
           }),
         })),
 
-      setFreeBall: (active: boolean) => set({ freeBallActive: active }),
+      setFreeBall: (active: boolean) => {
+        const st = get();
+        const f = st.frames[st.frames.length - 1];
+        if (!f || f.endedAt || (active && f.mode === "balls" && f.replayVisit)) return;
+        if (active) f.replayOffer = undefined;
+        set({ freeBallActive: active, frames: [...st.frames] });
+      },
 
       foulWithOptions: (opts) => {
         const { points, playAgain = false, multiplier = 1 } = opts ?? {};
