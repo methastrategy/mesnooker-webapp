@@ -14,6 +14,7 @@ import {
   getMissValue,
   inferBreakPhase,
   legalBalls,
+  internationalFoulAward,
   pottedBallsPerPlayer,
 } from "@/lib/rules";
 import {
@@ -73,11 +74,21 @@ function scoringTarget(frame: FrameSnapshot, scorerId: string): string {
   return frame.mode === "balls" && frame.replayVisit?.shooterId === scorerId
     ? frame.replayVisit.requesterId : frame.targetCycle[scorerId];
 }
+function officialOpponent(st: PersistShape, frame: FrameSnapshot, scorer: Player): Player {
+  const requester = st.players.find(p => p.id === frame.replayVisit?.requesterId);
+  return requester && requester.id !== scorer.id
+    ? requester : st.players[(st.shooterIndex + 1) % st.players.length];
+}
+function officialPenalty(st: PersistShape, frame: FrameSnapshot, scorer: Player, selected?: number): number {
+  const on = legalBalls(inferBreakPhase(st.events.filter(e => e.frameId === frame.id), scorer.id), st.ballCounts);
+  return -internationalFoulAward(on.length === 1 ? on[0] : undefined, undefined, selected);
+}
 function makeFrame(players: Player[], mode: GameMode): FrameSnapshot {
   return {
     id: nid(),
     startedAt: Date.now(),
     mode,
+    internationalScoring: mode === "points",
     scores: emptyScores(players),
     money: {},
     breaks: emptyScores(players),
@@ -440,7 +451,7 @@ export const useGameStore = create<GameStore>()(
           // Free ball nominated color counts as a red (+1 point / +1 ball) WITHOUT decrementing reds or colours!
           value = 1;
         } else {
-          value = ballValue(ball, f.mode, st.customRules);
+          value = ballValue(ball, f.mode, f.internationalScoring ? null : st.customRules);
           // Re-spotting rule (USER-CONFIRMED):
           // - A RED pot is always consumed (removed from the table).
           // - A COLOUR pot RE-SPOTS (put back up) while any red remains on the
@@ -570,7 +581,7 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt) return;
-        if (f.replayVisit) return get().applyScoring("foul");
+        if (f.replayVisit || f.internationalScoring) return get().applyScoring("foul");
         const value = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
@@ -591,6 +602,7 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt) return;
+        if (f.internationalScoring) return get().applyScoring("miss");
         if (f.mode === "balls" && f.replayVisit) return get().applyScoring("foul");
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
@@ -612,6 +624,7 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt || (f.mode === "balls" && f.replayVisit)) return;
+        if (f.internationalScoring) return get().applyScoring("solve");
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
         f.replayOffer = undefined;
@@ -652,23 +665,29 @@ export const useGameStore = create<GameStore>()(
         let points: number;
         if (kind === "foul") {
           type = "foul";
-          points = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
+          points = f.internationalScoring ? officialPenalty(st, f, scorer) : getTableFoulValue(f.mode, st.ballCounts, st.customRules);
           f.fouls[scorer.id] = (f.fouls[scorer.id] ?? 0) + 1;
         } else if (kind === "miss") {
           type = "snooker_miss";
-          points = getMissValue(f.mode, st.customRules);
+          points = f.internationalScoring ? officialPenalty(st, f, scorer) : getMissValue(f.mode, st.customRules);
+          if (f.internationalScoring) f.fouls[scorer.id] = (f.fouls[scorer.id] ?? 0) + 1;
           f.snookerMisses[scorer.id] = (f.snookerMisses[scorer.id] ?? 0) + 1;
         } else {
           type = "snooker_hit";
-          points = 1;
+          points = f.internationalScoring ? 0 : 1;
           f.snookerHits[scorer.id] = (f.snookerHits[scorer.id] ?? 0) + 1;
         }
-        f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + points;
+        const awardTo = f.internationalScoring && points < 0 ? officialOpponent(st, f, scorer) : undefined;
+        const scoreId = awardTo?.id ?? scorer.id;
+        const scoreDelta = awardTo ? -points : points;
+        f.scores[scoreId] = (f.scores[scoreId] ?? 0) + scoreDelta;
+        const targetId = awardTo?.id ?? scoringTarget(f, scorer.id);
 
         const evt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: scoringTarget(f, scorer.id),
-          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
+          targetId,
+          targetName: st.players.find(p => p.id === targetId)?.nickname,
+          ...(awardTo ? { scoreRecipientId: awardTo.id, scoreDelta } : {}),
           type, points, frameId: f.id, turnIndex: st.shooterIndex,
         };
         f.eventIds.push(evt.id);
@@ -1103,20 +1122,25 @@ export const useGameStore = create<GameStore>()(
         pushUndo(st);
 
         const defaultPenalty = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
-        const basePoints = f.mode === "balls" ? defaultPenalty : points !== undefined ? -Math.abs(points) : defaultPenalty;
+        const basePoints = f.internationalScoring ? officialPenalty(st, f, scorer, points) : f.mode === "balls" ? defaultPenalty : points !== undefined ? -Math.abs(points) : defaultPenalty;
         const penalty = basePoints * multiplier;
         f.replayOffer = undefined;
 
-        f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + penalty;
+        const awardTo = f.internationalScoring ? officialOpponent(st, f, scorer) : undefined;
+        const scoreId = awardTo?.id ?? scorer.id;
+        const scoreDelta = awardTo ? -penalty : penalty;
+        f.scores[scoreId] = (f.scores[scoreId] ?? 0) + scoreDelta;
         f.fouls[scorer.id] = (f.fouls[scorer.id] ?? 0) + 1;
+        const targetId = awardTo?.id ?? scoringTarget(f, scorer.id);
 
         const evt: GameEvent = {
           id: nid(),
           ts: Date.now(),
           playerId: scorer.id,
           playerName: scorer.nickname,
-          targetId: scoringTarget(f, scorer.id),
-          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
+          targetId,
+          targetName: st.players.find(p => p.id === targetId)?.nickname,
+          ...(awardTo ? { scoreRecipientId: awardTo.id, scoreDelta } : {}),
           type: "foul",
           points: penalty,
           ...(multiplier !== 1 ? { multiplier, basePoints, ball: "black" as const } : {}),
