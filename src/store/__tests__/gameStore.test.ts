@@ -131,7 +131,7 @@ describe("gameStore - paidTransfers persistence and state", () => {
     expect(useGameStore.getState().paidTransfers).not.toContain(transferKey);
   });
 
-  it("determines frame winner when all players have negative scores (BUG-02 fix)", () => {
+  it("determines official frame winner by awarded penalty points", () => {
     useGameStore.getState().startSession({
       players: [p1, p2],
       mode: "points",
@@ -150,8 +150,8 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().endFrame();
 
     const frame = useGameStore.getState().frames[0];
-    expect(frame.scores[p1.id]).toBe(-4);
-    expect(frame.scores[p2.id]).toBe(-8);
+    expect(frame.scores[p1.id]).toBe(8);
+    expect(frame.scores[p2.id]).toBe(4);
     // p1 has higher score than p2 (-4 > -8) and must be crowned winner!
     expect(frame.winnerId).toBe(p1.id);
   });
@@ -244,13 +244,15 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().foulWithOptions({ points: 6, playAgain: true });
 
     const frame = useGameStore.getState().frames[0];
-    expect(frame.scores[p1.id]).toBe(-6);
+    expect(frame.scores[p1.id]).toBe(0);
+    expect(frame.scores[p2.id]).toBe(6);
     // Play Again was elected: shooterIndex remains 0 (p1 shoots again!)
     expect(useGameStore.getState().shooterIndex).toBe(0);
 
     // Now p1 fouls on black (-7 pts) normally (without Play Again)
     useGameStore.getState().foulWithOptions({ points: 7, playAgain: false });
-    expect(frame.scores[p1.id]).toBe(-13);
+    expect(frame.scores[p1.id]).toBe(0);
+    expect(frame.scores[p2.id]).toBe(13);
     // Turn passes to p2
     expect(useGameStore.getState().shooterIndex).toBe(1);
   });
@@ -383,8 +385,8 @@ describe("gameStore - paidTransfers persistence and state", () => {
 
     const frame = useGameStore.getState().frames[0];
     expect(frame.endedAt).toBeDefined();
-    expect(frame.scores[p1.id]).toBe(8); // 10 - 2 = 8
-    expect(frame.scores[p2.id]).toBe(10);
+    expect(frame.scores[p1.id]).toBe(10);
+    expect(frame.scores[p2.id]).toBe(17);
     expect(frame.winnerId).toBe(p2.id); // p2 wins!
   });
 
@@ -506,5 +508,20 @@ describe("V2 house replay and black penalties", () => {
     useGameStore.getState().foulWithOptions({ multiplier: 3 });
     expect(useGameStore.getState().frames[0].scores.a).toBe(-12);
     expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -120, b: 0, c: 120 });
+  });
+});
+
+describe("official points scoring", () => {
+  const a: Player = { id: "a", nickname: "A", color: "red" };
+  const b: Player = { id: "b", nickname: "B", color: "yellow" };
+  it("awards the opponent four points, no escape bonus, and reconciles the ledger", () => {
+    const st = useGameStore.getState();
+    st.startSession({ players: [a,b], mode: "points", moneyRate: 10, moneyPer: "point", redCount: 6 });
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().frames[0].scores).toEqual({ a: 0, b: 4 });
+    useGameStore.getState().applyScoring("solve");
+    expect(useGameStore.getState().frames[0].scores).toEqual({ a: 0, b: 4 });
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -40, b: 40 });
   });
 });
