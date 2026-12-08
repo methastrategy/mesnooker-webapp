@@ -153,6 +153,8 @@ export interface ArchivedGame {
   redCount: number;
   /** total table fee split evenly at settlement */
   tableFee: number;
+  /** Player who paid the table in full; absent means reimbursement unresolved. */
+  tableFeePayerId?: string;
   players: Player[];
   /** winnings before any table fee (source for adjusting the fee after the game) */
   rawBalances: Record<string, number>;
