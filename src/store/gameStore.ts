@@ -19,6 +19,7 @@ import {
 import {
   computeFrameMoney,
   mergeRunning,
+  tableFeeSettlement,
   type MoneyResult,
 } from "@/lib/money";
 import type {
@@ -154,7 +155,7 @@ interface GameStore extends PersistShape {
   openSettings: () => void;
   closeSettings: () => void;
   /** apply (or clear) the table fee to an archived game's balances; fee split evenly */
-  setArchivedTableFee: (gameId: string, fee: number) => void;
+  setArchivedTableFee: (gameId: string, fee: number, payerId?: string) => void;
   /** custom rules configuration actions */
   setBallPointValue: (mode: GameMode, ball: BallColor, value: number) => void;
   setFoulPenalty: (mode: GameMode, value: number) => void;
@@ -966,17 +967,15 @@ export const useGameStore = create<GameStore>()(
       },
       openSettings: () => set({ settingsOpen: true }),
       closeSettings: () => set({ settingsOpen: false }),
-      setArchivedTableFee: (gameId, fee) => {
-        const st = get();
-        const feeVal = Math.max(0, fee);
-        const history = st.history.map((g) => {
+      setArchivedTableFee: (gameId, fee, payerId) => {
+        if (!Number.isFinite(fee) || fee < 0 || !Number.isSafeInteger(Math.round(fee * 100))) return;
+        const feeVal = Math.round(fee * 100) / 100;
+        const history = get().history.map((g) => {
           if (g.id !== gameId) return g;
-          const share = g.players.length > 0 ? feeVal / g.players.length : 0;
-          const balances = { ...g.rawBalances };
-          for (const p of g.players) {
-            balances[p.id] = Math.round(((balances[p.id] ?? 0) - share) * 100) / 100;
-          }
-          return { ...g, tableFee: feeVal, balances };
+          const selected = payerId ?? g.tableFeePayerId;
+          const payer = feeVal > 0 && g.players.some(p => p.id === selected) ? selected : undefined;
+          const { balances } = tableFeeSettlement(g.rawBalances, g.players, feeVal, payer);
+          return { ...g, tableFee: feeVal, tableFeePayerId: payer, balances };
         });
         set({ history });
       },
