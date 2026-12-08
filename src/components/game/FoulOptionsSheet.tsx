@@ -12,6 +12,8 @@ interface FoulOptionsSheetProps {
   onClose: () => void;
   mode: GameMode;
   housePenalty?: number;
+  internationalScoring?: boolean;
+  minimumPenalty?: number;
   onApplyFoul: (points: number, playAgain: boolean) => void;
   onActivateFreeBall: () => void;
 }
@@ -21,6 +23,8 @@ export function FoulOptionsSheet({
   onClose,
   mode,
   housePenalty = 2,
+  internationalScoring = false,
+  minimumPenalty = 4,
   onApplyFoul,
   onActivateFreeBall,
 }: FoulOptionsSheetProps) {
@@ -49,13 +53,13 @@ export function FoulOptionsSheet({
       colors: [BALL_HEX.pink],
     },
     {
-      title: "Black Ball / White Scratch Foul",
-      desc: mode === "points" ? "ฟาวล์เกี่ยวกับลูกดำ หรือขาวเปลี่ยนลงหลุม (7 แต้ม)" : `ฟาวล์เกี่ยวกับลูกดำ หรือขาวเปลี่ยนลงหลุม (เสีย ${housePenalty} ลูก)`,
+      title: "Black Ball / Seven-point Foul",
+      desc: mode === "points" ? "ฟาวล์เกี่ยวกับลูกดำ หรือความผิดที่เสีย 7 แต้ม" : `ฟาวล์เกี่ยวกับลูกดำหรือฟาวล์อื่น (เสีย ${housePenalty} ลูก)`,
       points: mode === "points" ? 7 : housePenalty,
       display: mode === "points" ? "−7" : `−${housePenalty}`,
       colors: [BALL_HEX.black, "#f8fafc"],
     },
-  ];
+  ].filter(tier => !internationalScoring || tier.points >= minimumPenalty);
 
   const handleSelectTier = (points: number) => {
     onApplyFoul(points, playAgain);
@@ -104,6 +108,7 @@ export function FoulOptionsSheet({
             เลือกแต้มเสียฟาวล์ (Select Penalty)
           </span>
 
+          {internationalScoring && <p className="text-xs text-muted-foreground">เลือกค่าที่สูงกว่าระหว่างลูกที่ต้องแทงกับลูกที่เกี่ยวข้องกับฟาวล์ (อย่างน้อย 4 แต้ม) ขาวลงหลุมไม่ได้หมายความว่าเสีย 7 แต้มเสมอ</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {foulTiers.map((tier) => (
               <button
@@ -134,7 +139,7 @@ export function FoulOptionsSheet({
 
                 <div className="shrink-0 pl-2">
                   <span className="font-mono text-base sm:text-lg font-black text-destructive tabular-nums">
-                    {tier.display}
+                    {internationalScoring ? `+${tier.points} → opponent` : tier.display}
                   </span>
                 </div>
               </button>
