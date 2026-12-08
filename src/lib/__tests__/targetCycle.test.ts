@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTargetCycle } from "../rules";
+import { buildTargetCycle, nextFrameOrder } from "../rules";
 import { computeFrameMoney } from "../money";
 import type { Player } from "@/types";
 
@@ -164,3 +164,40 @@ describe("4-Player Target Cycle & Snooker Payment Flow", () => {
   });
 });
 
+
+describe("Randomized frame order", () => {
+  const cycle = (players: { id: string }[]) =>
+    Object.fromEntries(players.map((p, i) => [p.id, players[(i - 1 + players.length) % players.length].id]));
+
+  it("preserves every possible opener and changes both directed counterparties for 3–8 players", () => {
+    for (let count = 3; count <= 8; count++) {
+      const players = Array.from({ length: count }, (_, i) => ({ id: String(i) }));
+      const previous = cycle(players);
+      for (let opener = 0; opener < count; opener++) {
+        for (const draw of [0, 0.25, 0.75, 0.999999]) {
+          const next = nextFrameOrder(players, opener, [previous], () => draw);
+          expect(next[0].id).toBe(players[opener].id);
+          expect(new Set(next.map(p => p.id)).size).toBe(count);
+          const nextCycle = cycle(next);
+          for (const p of players) {
+            expect(nextCycle[p.id]).not.toBe(previous[p.id]);
+            expect(Object.keys(nextCycle).find(id => nextCycle[id] === p.id))
+              .not.toBe(Object.keys(previous).find(id => previous[id] === p.id));
+          }
+        }
+      }
+    }
+  });
+
+  it("offers different valid random orders when multiple cycles exist", () => {
+    const players = Array.from({ length: 5 }, (_, i) => ({ id: String(i) }));
+    const previous = cycle(players);
+    expect(nextFrameOrder(players, 0, [previous], () => 0))
+      .not.toEqual(nextFrameOrder(players, 0, [previous], () => 0.999999));
+  });
+
+  it("allows the unavoidable repeat for two players", () => {
+    const players = [{ id: "a" }, { id: "b" }];
+    expect(nextFrameOrder(players, 1, [cycle(players)], () => 0)).toEqual([players[1], players[0]]);
+  });
+});
