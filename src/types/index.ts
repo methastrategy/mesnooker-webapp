@@ -62,6 +62,9 @@ export interface GameEvent {
   type: EventType;
   ball?: BallColor;
   isFreeBall?: boolean;
+  /** Explicit house-rule scoring factor; not a physical ball count. */
+  multiplier?: number;
+  basePoints?: number;
   points: number;
   breakValue?: number;
   frameId: string;
@@ -77,6 +80,12 @@ export interface BallCounts {
   blue: number;
   pink: number;
   black: number;
+}
+
+export interface ReplayVisit {
+  violationEventId: string;
+  shooterId: string;
+  requesterId: string;
 }
 
 export interface FrameSnapshot {
@@ -96,6 +105,9 @@ export interface FrameSnapshot {
   snookerMisses: Record<string, number>;
   snookerHits: Record<string, number>;
   targetCycle: Record<string, string>;
+  /** Offer and active visit are frame-scoped and included in undo/persistence. */
+  replayOffer?: ReplayVisit;
+  replayVisit?: ReplayVisit;
   ballCountsEnd?: BallCounts;
   eventIds: string[];
 }
