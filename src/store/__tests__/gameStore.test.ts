@@ -525,3 +525,19 @@ describe("official points scoring", () => {
     expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -40, b: 40 });
   });
 });
+
+describe("actual snooker setter", () => {
+  it("awards +1 from the explicitly selected setter, not the normal target", () => {
+    const players: Player[] = [
+      { id: "a", nickname: "A", color: "red" },
+      { id: "b", nickname: "B", color: "yellow" },
+      { id: "c", nickname: "C", color: "green" },
+    ];
+    useGameStore.getState().startSession({ players, mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+    useGameStore.getState().applyScoring("solve", "b");
+    const event = useGameStore.getState().events.find(e => e.type === "snooker_hit");
+    expect(event?.targetId).toBe("b");
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: 10, b: -10, c: 0 });
+  });
+});
