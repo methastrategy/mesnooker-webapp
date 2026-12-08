@@ -13,7 +13,7 @@ Red, yellow, green, blue, pink = 1; brown and black = 2. Normal foul = -2, excep
 When a player is snookered:
 - Successfully hits the correct ball legally: +1, collected specifically from the actual player who laid the snooker (normally the previous shooter).
 - Misses every object ball, no wrong-colour contact, cue ball not pocketed, no other foul: -1 only.
-- Wrong ball first contact or cue ball pocketed while attempting escape: -2 only (not -1 plus -2).
+- Wrong ball first contact or cue ball pocketed while attempting escape: -2 only, or -4 if only final black remains (not -1 plus a foul).
 - If other fouls occur, treat as normal foul; actual foul on the final sole black uses -4 rather than -2. Clean no-contact escape with no other foul remains -1 even on final black. Do not stack penalties.
 These are house rules, not official WPBSA scoring.
 
@@ -22,7 +22,7 @@ These are house rules, not official WPBSA scoring.
 - src/store/gameStore.ts snookerHit and applyScoring use fixed targetCycle rather than explicitly recording who laid the snooker. This is unsafe when actual previous shooter differs (reverse/skip/manual changes). Track actual setter ID, use that ID on the event and monetary posting; do not change unrelated pot targets.
 - Current frame money primarily aggregates scores by player and fixed target; exceptional counterparty requires event-level ledger or equivalent separately reconciled adjustment to avoid misallocation or double counting.
 - Points mode existing fixed -4 and -2 miss and shared +1 solve behavior need separate international rules path and official penalty recipient.
-- UI: distinguish legal escape +1, clean miss -1, escape foul -2; prevent stacking penalties for one shot. International mode must not expose house-only bonus as official scoring.
+- UI: distinguish legal escape +1, clean miss -1, escape foul -2 / final-black foul -4; prevent stacking penalties for one shot. International mode must not expose house-only bonus as official scoring.
 - Verify undo/redo, reverse, skip, manual shooter, frame restart, reload, and historical compatibility.
 - Open questions: recipient of -1/-2 house penalties if setter differs from normal money target; whether legal escape plus pot earns both; how international scoring interacts with multiplayer monetary target cycle. Do not invent answers or change legacy settled history.
 
@@ -47,3 +47,16 @@ P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involvin
 - With two players repeating is unavoidable; with three players only the reversed cycle is valid. With four or more randomly select among valid orders, not a fixed rotation.
 - Historical frame target cycles remain unchanged. For non-black manual endings retain the existing opener-selection flow until separately reviewed.
 - Implemented nextFrameOrder in rules.ts and wired newFrame to it; regression tests cover 2–8 players and all opener positions. CI and integration behavior remain to be verified.
+
+## 6. Request replay / ให้คนเดิมแทงต่อ — owner-confirmed house rule
+- In a normal A → B → C turn ring, when A incurs a foul or clean snooker miss and B is the next entitled shooter, B may request A to shoot again. Keep the original penalty exactly once under its original counterparty.
+- Record an explicit replay request: frame ID, original violation event ID, offending shooter A, requesting player B. The temporary scoring counterparty for A's entire replay visit is B, not A's normal target C. Do not mutate the frame's target cycle.
+- A pots red +1: B pays A one unit. A pots brown/black +2: B pays A two units. A fouls: A pays B two units, or four when only final black remains, subject to explicit black multiplier. A's consecutive legal pots continue the same replay visit.
+- The table is manually opened by the players so A has full-ball access to both extreme edges. This is a house rule, not automatic movement in the app or an official international rule. A replay visit has no clean escape -1 or solve +1: a no-contact shot is a normal foul. Hide those escape options in this context and enforce the same rule in keyboard/store/API paths.
+- When A finishes without ending the frame (misses a pot legally, or fouls), return the turn to B, never C. B may request another replay after a new qualifying violation. The frame-ending black rule overrides the return-to-B flow: A becomes the next-frame opener.
+- Show a prominent contextual button on the live match page only while B is eligible: “ให้ A แทงต่อ / Ask A to play again”. Show “A แทงแทน · ได้เสียกับ B” while active, current target, and “จบตา → B”. Keep advanced menu access consistent; do not let an old violation be reused after a legal shot/turn or frame change.
+- Persist replay context, original/return shooter IDs and monetary counterparty in immutable event records; include context in undo/redo and resume state. All balance displays and frame finalization paths must use actual event counterparties. Do not infer from current order after the fact.
+- Reuse the official play-again concept only where appropriate in international mode, but never apply the house full-ball repositioning, negative-ball scoring or special monetary counterparty automatically. Official foul options allow play from position left and, after foul-and-miss, possible restoration of the original position; consult https://www.worldsnooker.com/rules/fouls-and-penalty-points/ .
+- Proposed UX behavior: after A's legal non-pot during replay, B resumes, no new penalty. Do not manually move/alter tracked ball inventory merely because table was opened.
+- Acceptance examples (unit rate 10 THB, normal ring A targets C): original A foul -2 → A pays C 20; replay A pots red +1 → B pays A 10; replay A foul -2 → A pays B 20; combined net A -30, B +10, C +20, sum zero. Original foul is not reassigned.
+- Tests R01 eligibility immediately after foul/miss; R02 multi-pot replay credits B only; R03 foul or no contact uses full contextual penalty, no -1; R04 end turn returns B; R05 repeated request only after a fresh foul; R06 final black ends frame, opener A; R07 undo/redo/reload restores IDs, scoring and return turn; R08 skip/manual/reverse invalidation; R09 original violation and replay money conserved in every live/history/settlement path; R10 ordinary play untouched; R11 international mode isolated.
