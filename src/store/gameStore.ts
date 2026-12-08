@@ -8,6 +8,7 @@ import {
   ballValue,
   BreakPhase,
   buildTargetCycle,
+  nextFrameOrder,
   DEFAULT_CUSTOM_RULES,
   getFoulValue,
   getMissValue,
@@ -49,16 +50,6 @@ function isOnlyBlackLeft(counts: BallCounts): boolean {
   );
 }
 
-/** Build the new player order for the next frame.
- *  Rule: opener (who potted/fouled black) = index 0;
- *  remaining players are taken in REVERSE of current order.
- *  e.g. [A,B,C] C opens → [C, B, A];
- *       [C,B,A] B opens → [B, A, C] (remaining [C,A] reversed = [A,C]). */
-function buildNextFrameOrder(players: Player[], openerIndex: number): Player[] {
-  const opener = players[openerIndex];
-  const rest = players.filter((_, i) => i !== openerIndex).reverse();
-  return [opener, ...rest];
-}
 export interface PottedEvent extends GameEvent {
   ball: BallColor;
   isFreeBall?: boolean;
@@ -887,10 +878,9 @@ export const useGameStore = create<GameStore>()(
       newFrame: () => {
         const st = get();
         if (!st.session) return;
-        // Rotate player order: opener (nextFrameFirstShooter) becomes index 0,
-        // remaining players are reversed (per confirmed game rule).
+        // Fix the designated opener and randomly draw a cycle without repeated directed pairings.
         const openerIdx = st.session.nextFrameFirstShooter ?? 0;
-        const rotated = buildNextFrameOrder(st.players, openerIdx);
+        const rotated = nextFrameOrder(st.players, openerIdx, st.frames.map((f) => f.targetCycle));
         const frame = makeFrame(rotated, st.mode);
         const session = {
           ...st.session,
