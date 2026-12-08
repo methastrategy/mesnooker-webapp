@@ -13,6 +13,7 @@ import {
   getTableFoulValue,
   getMissValue,
   inferBreakPhase,
+  legalBalls,
   pottedBallsPerPlayer,
 } from "@/lib/rules";
 import {
@@ -121,7 +122,7 @@ interface GameStore extends PersistShape {
   setMode: (m: GameMode) => void;
   setMoneyRate: (r: number) => void;
   setMoneyPer: (u: MoneyRateUnit) => void;
-  pot: (ball: BallColor) => void;
+  pot: (ball: BallColor, multiplier?: number) => void;
   foul: () => void;
   snookerMiss: () => void;
   snookerHit: () => void;
@@ -169,7 +170,7 @@ interface GameStore extends PersistShape {
   undoArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number) => void;
   /** Advanced tactical snooker rules & governance */
   setFreeBall: (active: boolean) => void;
-  foulWithOptions: (opts?: { points?: number; playAgain?: boolean }) => void;
+  foulWithOptions: (opts?: { points?: number; playAgain?: boolean; multiplier?: number }) => void;
   playAgain: () => void;
   rerack: () => void;
   concede: (concedingPlayerId?: string) => void;
@@ -417,12 +418,15 @@ export const useGameStore = create<GameStore>()(
       setMoneyRate: (moneyRate) => set({ moneyRate }),
       setMoneyPer: (moneyPer) => set({ moneyPer }),
 
-      pot: (ball) => {
+      pot: (ball, multiplier = 1) => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
+        const special = multiplier !== 1;
+        if (special && (f.mode !== "balls" || ball !== "black" || st.freeBallActive ||
+            ![2, 3, 4].includes(multiplier) || !legalBalls(inferBreakPhase(st.events.filter(e => e.frameId === f.id), scorer.id), st.ballCounts).includes("black"))) return;
         const counts = { ...st.ballCounts };
         // TURN BOUNDARY BEHAVIOUR — a pot is the start of a fresh undoable step.
         pushUndo(st);
@@ -453,6 +457,8 @@ export const useGameStore = create<GameStore>()(
           }
         }
 
+        const basePoints = value;
+        value *= multiplier;
         // Consecutive points in the active turn/break only (BUG-03 fix)
         let currentTurnPoints = 0;
         for (let i = st.events.length - 1; i >= 0; i--) {
@@ -479,6 +485,7 @@ export const useGameStore = create<GameStore>()(
           ball,
           isFreeBall: isFreeBall ? true : undefined,
           points: value,
+          ...(special ? { multiplier, basePoints } : {}),
           breakValue: activeBreak,
           frameId: f.id,
           turnIndex: st.shooterIndex,
@@ -533,10 +540,25 @@ export const useGameStore = create<GameStore>()(
           return;
         }
 
+        // A special black+white outcome ends the visit, but not the frame unless
+        // it was the final black. The colour is handled only once above.
+        const passEvt: GameEvent | undefined = special ? {
+          id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
+          targetId: scoringTarget(f, scorer.id), type: "end_turn", points: 0,
+          frameId: f.id, turnIndex: st.shooterIndex,
+        } : undefined;
+        let shooterIndex = st.shooterIndex;
+        if (passEvt) {
+          f.eventIds.push(passEvt.id);
+          const returnIndex = f.replayVisit ? st.players.findIndex(p => p.id === f.replayVisit?.requesterId) : -1;
+          shooterIndex = returnIndex >= 0 ? returnIndex : (st.shooterIndex + 1) % st.players.length;
+          f.replayVisit = undefined;
+        }
         set({
+          shooterIndex,
           ballCounts: counts,
           frames: [...st.frames],
-          events: [...st.events, evt],
+          events: passEvt ? [...st.events, evt, passEvt] : [...st.events, evt],
           freeBallActive: false,
           undoStack: st.undoStack,
           redoStack: st.redoStack,
@@ -546,7 +568,8 @@ export const useGameStore = create<GameStore>()(
       foul: () => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
-        if (!f || !st.session) return;
+        if (!f || !st.session || f.endedAt) return;
+        if (f.replayVisit) return get().applyScoring("foul");
         const value = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
@@ -1069,17 +1092,20 @@ export const useGameStore = create<GameStore>()(
       setFreeBall: (active: boolean) => set({ freeBallActive: active }),
 
       foulWithOptions: (opts) => {
-        const { points, playAgain = false } = opts ?? {};
+        const { points, playAgain = false, multiplier = 1 } = opts ?? {};
         const st = get();
         const f = st.frames[st.frames.length - 1];
         const n = st.players.length;
-        if (!f || !st.session || !n) return;
+        if (!f || !st.session || !n || f.endedAt) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
+        if (multiplier !== 1 && (f.mode !== "balls" || ![2, 3, 4].includes(multiplier) ||
+            !legalBalls(inferBreakPhase(st.events.filter(e => e.frameId === f.id), scorer.id), st.ballCounts).includes("black"))) return;
         pushUndo(st);
 
         const defaultPenalty = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
-        const penalty = f.mode === "balls" ? defaultPenalty : points !== undefined ? -Math.abs(points) : defaultPenalty;
+        const basePoints = f.mode === "balls" ? defaultPenalty : points !== undefined ? -Math.abs(points) : defaultPenalty;
+        const penalty = basePoints * multiplier;
         f.replayOffer = undefined;
 
         f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + penalty;
@@ -1094,6 +1120,7 @@ export const useGameStore = create<GameStore>()(
           targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "foul",
           points: penalty,
+          ...(multiplier !== 1 ? { multiplier, basePoints, ball: "black" as const } : {}),
           frameId: f.id,
           turnIndex: st.shooterIndex,
         };
