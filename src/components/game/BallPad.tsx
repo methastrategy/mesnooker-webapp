@@ -108,7 +108,7 @@ export function BallPad({
           onScroll={updateScrollHints}
           className="w-full overflow-x-auto no-scrollbar py-0.5"
         >
-          <div className="mx-auto flex w-full max-w-full justify-between sm:justify-center items-center gap-0 min-[420px]:gap-2 sm:gap-3 px-0.5">
+          <div className="mx-auto grid w-full max-w-[480px] grid-cols-4 min-[360px]:grid-cols-7 landscape:grid-cols-4 lg:grid-cols-7 items-start gap-y-2 px-0.5">
             {BALL_ORDER.map((c) => {
               const isLegal = legalSet.has(c);
               const value = ballValues[c];
@@ -117,13 +117,14 @@ export function BallPad({
                 <div key={c} className="relative flex flex-col items-center gap-1 shrink-0">
                   <SnookerBall
                     color={c}
+                    size={44}
                     value={value}
                     disabled={!isLegal || left <= 0}
                     selected={isLegal}
                     onClick={() => onPot(c)}
                   />
                   {c === "black" && isLegal && left > 0 && onBlackSpecial && (
-                    <button type="button" onClick={onBlackSpecial} aria-label="Black ball special multiplier" className="min-h-11 min-w-11 rounded-xl border border-amber-400/50 text-amber-300 font-bold">☆ ×</button>
+                    <button type="button" onClick={onBlackSpecial} aria-label="Black ball special multiplier" className="min-h-11 min-w-11 rounded-xl border border-amber-400/50 text-amber-300 font-bold focus-visible:outline-2 focus-visible:outline-primary">☆ ×</button>
                   )}
                   <div className="flex items-center justify-center gap-0.5 rounded-full bg-card/90 px-1.5 min-[420px]:px-2 py-0.5 border border-border/80 shadow-xs">
                     <span className="text-[9px] sm:text-[10px] font-semibold text-foreground/85 leading-tight hidden min-[420px]:inline">
