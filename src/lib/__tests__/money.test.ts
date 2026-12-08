@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeFrameMoney, potMoney, optimizeTransfers } from "../money";
+import { computeFrameMoney, potMoney, optimizeTransfers, tableFeeSettlement } from "../money";
 import type { Player } from "@/types";
 
 describe("Snooker Money Engine", () => {
@@ -211,5 +211,26 @@ describe("Snooker Money Engine", () => {
     });
     expect(result.net).toEqual({ pA: 0.02, pB: -0.02 });
     expect(result.flows.map((flow) => flow.amount)).toEqual([0.01, 0.01]);
+  });
+});
+
+describe("table fee reimbursement", () => {
+  const players: Player[] = [
+    { id: "a", nickname: "A", color: "red" },
+    { id: "b", nickname: "B", color: "yellow" },
+    { id: "c", nickname: "C", color: "green" },
+  ];
+  it("splits 100 THB among three players exactly and reimburses the real payer", () => {
+    const result = tableFeeSettlement({ a: 50, b: -20, c: -30 }, players, 100, "b");
+    expect(result.shares).toEqual({ a: 33.34, b: 33.33, c: 33.33 });
+    expect(result.balances).toEqual({ a: 16.66, b: 46.67, c: -63.33 });
+    expect(Object.values(result.balances).reduce((sum, v) => sum + Math.round(v * 100), 0)).toBe(0);
+    expect(result.unresolved).toBe(false);
+  });
+  it("does not silently allocate a fee without the actual payer", () => {
+    const raw = { a: 50, b: -20, c: -30 };
+    const result = tableFeeSettlement(raw, players, 100);
+    expect(result.balances).toEqual(raw);
+    expect(result.unresolved).toBe(true);
   });
 });
