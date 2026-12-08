@@ -68,6 +68,7 @@ export function LiveMatch() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [foulOptionsOpen, setFoulOptionsOpen] = useState(false);
   const [blackSpecialOpen, setBlackSpecialOpen] = useState(false);
+  const [setterOpen, setSetterOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; msg: string; tone: ToastTone } | null>(null);
 
   const shooter = players[shooterIndex];
@@ -85,6 +86,7 @@ export function LiveMatch() {
 
   // Break engine: legal phase + consecutive break count for the current shooter
   const phase = inferBreakPhase(events, shooter?.id ?? "");
+  const previousShooterId = [...events].reverse().find(e => e.type === "end_turn")?.playerId;
   const breakCount = currentBreakCount(events, shooter?.id ?? "");
   // When free ball is active, any colour remaining on the table can be nominated as a red
   const legal = useMemo(() => freeBallActive
@@ -157,6 +159,7 @@ export function LiveMatch() {
   }, [tap, pot, haptics, freeBallActive]);
 
   const scoringAction = useCallback((kind: "foul" | "miss" | "solve", verb: string, value: string, tone: ToastTone) => {
+    if (mode === "balls" && kind === "solve") { if (!replayActive) setSetterOpen(true); return; }
     if (internationalScoring && kind !== "solve" && legal.length > 1) {
       setFoulOptionsOpen(true);
       return;
@@ -175,7 +178,7 @@ export function LiveMatch() {
     const latest = useGameStore.getState().events.filter(e => e.type !== "end_turn").at(-1);
     const effective = latest?.scoreRecipientId ? `+${latest.scoreDelta} → ${latest.targetName}` : latest?.points ?? value;
     setToast({ id: Date.now(), msg: `${verb} ${effective} · → ${next?.nickname ?? "next"}`, tone });
-  }, [tap, applyScoring, haptics, nextShooter, internationalScoring, legal]);
+  }, [tap, applyScoring, haptics, nextShooter, internationalScoring, legal, mode, replayActive]);
 
   const handleEndFrame = useCallback(() => {
     endFrame();
@@ -188,7 +191,7 @@ export function LiveMatch() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.repeat) return; // Prevent key repeat flooding (BUG-04)
-      if (moreOpen || foulOptionsOpen || settingsOpen || blackSpecialOpen) return; // Ignore hotkeys while modals/sheets are open (BUG-04)
+      if (moreOpen || foulOptionsOpen || settingsOpen || blackSpecialOpen || setterOpen) return; // Ignore hotkeys while modals/sheets are open (BUG-04)
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       if (e.target instanceof Element && e.target.closest(
         "button, a, input, select, textarea, summary, [role='button'], [contenteditable='true']"
@@ -226,7 +229,7 @@ export function LiveMatch() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, replayActive, foulPenalty]);
+  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, setterOpen, replayActive, foulPenalty]);
 
   if (!frame || !session || !shooter) {
     return (
@@ -364,6 +367,14 @@ export function LiveMatch() {
         </div>
       </div>
 
+      <Sheet open={setterOpen && mode === "balls" && !replayActive} onClose={() => setSetterOpen(false)} title="ใครวางสนุ๊ก?" side="dialog">
+        <p className="mb-3 text-sm text-muted-foreground">แก้สนุ๊กสำเร็จ +1 เม็ดจากคนที่วางสนุ๊กจริง</p>
+        <div className="grid gap-2">
+          {[...players].sort((a,b) => Number(b.id === previousShooterId) - Number(a.id === previousShooterId)).filter(p => p.id !== shooter.id).map(p =>
+            <button key={p.id} type="button" className="min-h-12 rounded-xl border border-primary/30 bg-primary/10 px-3 text-left font-semibold" onClick={() => { tap(); applyScoring("solve", p.id); setSetterOpen(false); }}>{p.nickname}{p.id === previousShooterId ? " · คนแทงก่อนหน้า" : ""}</button>
+          )}
+        </div>
+      </Sheet>
       <Sheet open={blackSpecialOpen && blackSpecialAllowed} onClose={() => setBlackSpecialOpen(false)} title="กติกาพิเศษลูกดำ" side="dialog">
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">เลือกตามข้อตกลงก่อนเล่น · คิดคะแนนเพียงรายการเดียว</p>
