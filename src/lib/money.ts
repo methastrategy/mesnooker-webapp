@@ -49,7 +49,7 @@ export function computeFrameMoney(args: {
   moneyPer: MoneyRateUnit;
   moneyRate: number;
   /** New events carry their actual counterparty. Legacy score-only callers still work. */
-  events?: readonly Pick<GameEvent, "playerId" | "targetId" | "type" | "points" | "undone">[];
+  events?: readonly Pick<GameEvent, "playerId" | "targetId" | "type" | "points" | "undone" | "scoreRecipientId" | "scoreDelta">[];
 }): MoneyResult {
   const { players, scores, targetCycle, moneyRate, moneyPer, ballCounts, events = [] } = args;
   const net: Record<string, number> = Object.fromEntries(players.map((p) => [p.id, 0]));
@@ -83,7 +83,9 @@ export function computeFrameMoney(args: {
     if (event.undone || !["pot", "foul", "snooker_miss", "snooker_hit"].includes(event.type)) continue;
     if (!ids.has(event.playerId)) throw new Error("Unknown scorer");
     post(event.playerId, event.targetId ?? targetCycle[event.playerId], event.points);
-    accounted[event.playerId] = (accounted[event.playerId] ?? 0) + event.points;
+    const scoreId = event.scoreRecipientId ?? event.playerId;
+    if (!ids.has(scoreId)) throw new Error("Unknown score recipient");
+    accounted[scoreId] = (accounted[scoreId] ?? 0) + (event.scoreDelta ?? event.points);
   }
 
   for (const p of players) {
