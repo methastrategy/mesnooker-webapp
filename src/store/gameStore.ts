@@ -10,7 +10,7 @@ import {
   buildTargetCycle,
   nextFrameOrder,
   DEFAULT_CUSTOM_RULES,
-  getFoulValue,
+  getTableFoulValue,
   getMissValue,
   inferBreakPhase,
   pottedBallsPerPlayer,
@@ -66,6 +66,10 @@ function buildCycle(players: Player[]): Record<string, string> {
   const cycle: Record<string, string> = {};
   players.forEach((p, i) => (cycle[p.id] = players[idx[i]].id));
   return cycle;
+}
+function scoringTarget(frame: FrameSnapshot, scorerId: string): string {
+  return frame.mode === "balls" && frame.replayVisit?.shooterId === scorerId
+    ? frame.replayVisit.requesterId : frame.targetCycle[scorerId];
 }
 function makeFrame(players: Player[], mode: GameMode): FrameSnapshot {
   return {
@@ -312,6 +316,7 @@ export const useGameStore = create<GameStore>()(
           // merged into runningBalance at that time, so we must NOT add again.
           const frameEvents = st.events.filter((e) => e.frameId === f.id && !e.undone);
           const money: MoneyResult = computeFrameMoney({
+            events: frameEvents,
             mode: f.mode,
             players: st.players,
             scores: f.scores,
@@ -415,12 +420,13 @@ export const useGameStore = create<GameStore>()(
       pot: (ball) => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
-        if (!f || !st.session) return;
+        if (!f || !st.session || f.endedAt) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
         const counts = { ...st.ballCounts };
         // TURN BOUNDARY BEHAVIOUR — a pot is the start of a fresh undoable step.
         pushUndo(st);
+        f.replayOffer = undefined;
 
         const isFreeBall = st.freeBallActive;
         let value: number;
@@ -467,8 +473,8 @@ export const useGameStore = create<GameStore>()(
           ts: Date.now(),
           playerId: scorer.id,
           playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "pot",
           ball,
           isFreeBall: isFreeBall ? true : undefined,
@@ -495,6 +501,7 @@ export const useGameStore = create<GameStore>()(
           // Compute frame money inline (same as endFrame)
           const allFrameEvents = [...st.events, evt].filter((e) => e.frameId === f.id && !e.undone);
           const money = computeFrameMoney({
+            events: allFrameEvents,
             mode: f.mode,
             players: st.players,
             scores: f.scores,
@@ -540,13 +547,14 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session) return;
-        const value = getFoulValue(f.mode, st.customRules);
+        const value = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
+        f.replayOffer = undefined;
         const evt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "foul", points: value, frameId: f.id, turnIndex: st.shooterIndex,
         };
         f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + value;
@@ -558,14 +566,16 @@ export const useGameStore = create<GameStore>()(
       snookerMiss: () => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
-        if (!f || !st.session) return;
+        if (!f || !st.session || f.endedAt) return;
+        if (f.mode === "balls" && f.replayVisit) return get().applyScoring("foul");
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
         const value = getMissValue(f.mode, st.customRules);
+        f.replayOffer = undefined;
         const evt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "snooker_miss", points: value, frameId: f.id, turnIndex: st.shooterIndex,
         };
         f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + value;
@@ -577,16 +587,17 @@ export const useGameStore = create<GameStore>()(
       snookerHit: () => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
-        if (!f || !st.session) return;
+        if (!f || !st.session || f.endedAt || (f.mode === "balls" && f.replayVisit)) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
+        f.replayOffer = undefined;
         const evt: GameEvent = {
           id: nid(),
           ts: Date.now(),
           playerId: scorer.id,
           playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "snooker_hit",
           points: 1,
           frameId: f.id,
@@ -605,16 +616,19 @@ export const useGameStore = create<GameStore>()(
         const st = get();
         const f = st.frames[st.frames.length - 1];
         const n = st.players.length;
-        if (!f || !st.session || !n) return;
+        if (!f || !st.session || !n || f.endedAt) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
+        if (f.mode === "balls" && f.replayVisit && kind === "solve") return;
+        if (f.mode === "balls" && f.replayVisit && kind === "miss") kind = "foul";
         pushUndo(st);
+        f.replayOffer = undefined;
 
         let type: GameEvent["type"];
         let points: number;
         if (kind === "foul") {
           type = "foul";
-          points = getFoulValue(f.mode, st.customRules);
+          points = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
           f.fouls[scorer.id] = (f.fouls[scorer.id] ?? 0) + 1;
         } else if (kind === "miss") {
           type = "snooker_miss";
@@ -629,8 +643,8 @@ export const useGameStore = create<GameStore>()(
 
         const evt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type, points, frameId: f.id, turnIndex: st.shooterIndex,
         };
         f.eventIds.push(evt.id);
@@ -640,6 +654,7 @@ export const useGameStore = create<GameStore>()(
         if ((kind === "foul" || kind === "miss") && isOnlyBlackLeft(st.ballCounts)) {
           const allFrameEvents = [...st.events, evt].filter((e) => e.frameId === f.id && !e.undone);
           const money = computeFrameMoney({
+            events: allFrameEvents,
             mode: f.mode,
             players: st.players,
             scores: f.scores,
@@ -672,13 +687,18 @@ export const useGameStore = create<GameStore>()(
 
         const passEvt: GameEvent = {
           id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "end_turn", points: 0, frameId: f.id, turnIndex: st.shooterIndex,
         };
         f.eventIds.push(passEvt.id);
 
-        const nextShooter = (st.shooterIndex + 1) % n;
+        const returnIndex = f.replayVisit ? st.players.findIndex(p => p.id === f.replayVisit?.requesterId) : -1;
+        const nextShooter = returnIndex >= 0 ? returnIndex : (st.shooterIndex + 1) % n;
+        f.replayVisit = undefined;
+        if (kind === "foul" || kind === "miss") {
+          f.replayOffer = { violationEventId: evt.id, shooterId: scorer.id, requesterId: st.players[nextShooter].id };
+        }
         set({
           frames: [...st.frames],
           events: [...st.events, evt, passEvt],
@@ -706,14 +726,17 @@ export const useGameStore = create<GameStore>()(
         if (scorer) {
           const evt: GameEvent = {
             id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-            targetId: f.targetCycle[scorer.id],
-            targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+            targetId: scoringTarget(f, scorer.id),
+            targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
             type: "end_turn", points: 0, frameId: f.id, turnIndex: st.shooterIndex,
           };
           f.eventIds.push(evt.id);
           nextEvents = [...st.events, evt];
         }
-        const idx = (st.shooterIndex + 1) % n;
+        const returnIndex = f.replayVisit ? st.players.findIndex(p => p.id === f.replayVisit?.requesterId) : -1;
+        const idx = returnIndex >= 0 ? returnIndex : (st.shooterIndex + 1) % n;
+        f.replayVisit = undefined;
+        f.replayOffer = undefined;
         set({
           frames: [...st.frames],
           events: nextEvents,
@@ -726,8 +749,11 @@ export const useGameStore = create<GameStore>()(
 
       setShooterManual: (idx) => {
         const st = get();
+        if (idx < 0 || idx >= st.players.length) return;
         pushUndo(st);
-        set({ shooterIndex: idx, undoStack: st.undoStack, redoStack: st.redoStack });
+        const f = st.frames[st.frames.length - 1];
+        if (f) { f.replayVisit = undefined; f.replayOffer = undefined; }
+        set({ frames: [...st.frames], shooterIndex: idx, undoStack: st.undoStack, redoStack: st.redoStack });
       },
       toggleReverse: () => {
         const st = get();
@@ -777,6 +803,7 @@ export const useGameStore = create<GameStore>()(
         // Per-frame money: count balls potted in THIS frame only.
         const frameEvents = st.events.filter((e) => e.frameId === f.id && !e.undone);
         const money: MoneyResult = computeFrameMoney({
+          events: frameEvents,
           mode: f.mode,
           players: st.players,
           scores: f.scores,
@@ -820,6 +847,7 @@ export const useGameStore = create<GameStore>()(
         pushUndo(st);
         const frameEvents = st.events.filter((e) => e.frameId === f.id && !e.undone);
         const money = computeFrameMoney({
+          events: frameEvents,
           mode: f.mode,
           players: st.players,
           scores: f.scores,
@@ -1050,8 +1078,9 @@ export const useGameStore = create<GameStore>()(
         if (!scorer) return;
         pushUndo(st);
 
-        const defaultPenalty = getFoulValue(f.mode, st.customRules);
-        const penalty = points !== undefined ? (points > 0 ? -points : points) : defaultPenalty;
+        const defaultPenalty = getTableFoulValue(f.mode, st.ballCounts, st.customRules);
+        const penalty = f.mode === "balls" ? defaultPenalty : points !== undefined ? -Math.abs(points) : defaultPenalty;
+        f.replayOffer = undefined;
 
         f.scores[scorer.id] = (f.scores[scorer.id] ?? 0) + penalty;
         f.fouls[scorer.id] = (f.fouls[scorer.id] ?? 0) + 1;
@@ -1061,8 +1090,8 @@ export const useGameStore = create<GameStore>()(
           ts: Date.now(),
           playerId: scorer.id,
           playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "foul",
           points: penalty,
           frameId: f.id,
@@ -1073,6 +1102,7 @@ export const useGameStore = create<GameStore>()(
         if (isOnlyBlackLeft(st.ballCounts)) {
           const allFrameEvents = [...st.events, evt].filter((e) => e.frameId === f.id && !e.undone);
           const money = computeFrameMoney({
+            events: allFrameEvents,
             mode: f.mode,
             players: st.players,
             scores: f.scores,
@@ -1108,8 +1138,8 @@ export const useGameStore = create<GameStore>()(
           ts: Date.now(),
           playerId: scorer.id,
           playerName: scorer.nickname,
-          targetId: f.targetCycle[scorer.id],
-          targetName: st.players.find((p) => p.id === f.targetCycle[scorer.id])?.nickname,
+          targetId: scoringTarget(f, scorer.id),
+          targetName: st.players.find((p) => p.id === scoringTarget(f, scorer.id))?.nickname,
           type: "end_turn",
           points: 0,
           frameId: f.id,
@@ -1117,7 +1147,12 @@ export const useGameStore = create<GameStore>()(
         };
         f.eventIds.push(passEvt.id);
 
-        const nextShooter = playAgain ? st.shooterIndex : (st.shooterIndex + 1) % n;
+        const returnIndex = f.replayVisit ? st.players.findIndex(p => p.id === f.replayVisit?.requesterId) : -1;
+        const requesterIndex = returnIndex >= 0 ? returnIndex : (st.shooterIndex + 1) % n;
+        const offer = { violationEventId: evt.id, shooterId: scorer.id, requesterId: st.players[requesterIndex].id };
+        f.replayOffer = playAgain ? undefined : offer;
+        f.replayVisit = playAgain ? offer : undefined;
+        const nextShooter = playAgain ? st.shooterIndex : requesterIndex;
         set({
           frames: [...st.frames],
           events: [...st.events, evt, passEvt],
@@ -1130,28 +1165,19 @@ export const useGameStore = create<GameStore>()(
 
       playAgain: () => {
         const st = get();
-        const n = st.players.length;
-        if (!st.session || n < 2) return;
         const f = st.frames[st.frames.length - 1];
-        if (!f) return;
-
-        // Find the last foul or miss event in the current frame to identify who fouled
-        const lastViolation = [...st.events]
-          .reverse()
-          .find((e) => e.frameId === f.id && !e.undone && (e.type === "foul" || e.type === "snooker_miss"));
-
+        const offer = f?.replayOffer;
+        if (!st.session || !f || f.endedAt || !offer || f.replayVisit ||
+            st.players[st.shooterIndex]?.id !== offer.requesterId) return;
+        const targetIndex = st.players.findIndex(p => p.id === offer.shooterId);
+        if (targetIndex < 0 || targetIndex === st.shooterIndex) return;
         pushUndo(st);
-
-        let targetIndex: number;
-        if (lastViolation) {
-          const violatorIndex = st.players.findIndex((p) => p.id === lastViolation.playerId);
-          targetIndex = violatorIndex >= 0 ? violatorIndex : (st.shooterIndex - 1 + n) % n;
-        } else {
-          targetIndex = (st.shooterIndex - 1 + n) % n;
-        }
-
+        f.replayVisit = offer;
+        f.replayOffer = undefined;
         set({
+          frames: [...st.frames],
           shooterIndex: targetIndex,
+          freeBallActive: false,
           undoStack: st.undoStack,
           redoStack: st.redoStack,
         });
@@ -1176,6 +1202,8 @@ export const useGameStore = create<GameStore>()(
 
         const events = st.events.map((e) => (e.frameId === f.id ? { ...e, undone: true } : e));
         f.eventIds = [];
+        f.replayOffer = undefined;
+        f.replayVisit = undefined;
 
         const counts = initialCounts(st.session.redCount);
         set({
@@ -1211,6 +1239,7 @@ export const useGameStore = create<GameStore>()(
 
         const frameEvents = st.events.filter((e) => e.frameId === f.id && !e.undone);
         const money = computeFrameMoney({
+          events: frameEvents,
           mode: f.mode,
           players: st.players,
           scores: f.scores,
