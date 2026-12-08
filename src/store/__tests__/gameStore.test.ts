@@ -436,3 +436,75 @@ describe("gameStore - paidTransfers persistence and state", () => {
     expect(player?.promptpayId).toBe("081-234-5678");
   });
 });
+
+describe("V2 house replay and black penalties", () => {
+  const players: Player[] = [
+    { id: "a", nickname: "A", color: "red" },
+    { id: "b", nickname: "B", color: "yellow" },
+    { id: "c", nickname: "C", color: "green" },
+  ];
+  const start = () => {
+    useGameStore.getState().resetCustomRules();
+    useGameStore.getState().startSession({ players, mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+  };
+  const finalBlack = () => useGameStore.setState({
+    ballCounts: { red: 0, yellow: 0, green: 0, brown: 0, blue: 0, pink: 0, black: 1 },
+  });
+  it("keeps the original foul with C and replay pot/foul with B, then returns B", () => {
+    start();
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    useGameStore.getState().playAgain();
+    expect(useGameStore.getState().shooterIndex).toBe(0);
+    useGameStore.getState().pot("red");
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    const scores = useGameStore.getState().events.filter(e => e.points !== 0);
+    expect(scores.map(e => [e.points, e.targetId])).toEqual([[-2,"c"],[1,"b"],[-2,"b"]]);
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -30, b: 10, c: 20 });
+  });
+  it("converts a replay clean miss into normal foul and ignores solve bonus", () => {
+    start();
+    useGameStore.getState().applyScoring("miss");
+    useGameStore.getState().playAgain();
+    useGameStore.getState().applyScoring("solve");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-1);
+    useGameStore.getState().applyScoring("miss");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-3);
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+  });
+  it("returns to B on a legal non-pot and supports undo of replay context", () => {
+    start();
+    useGameStore.getState().applyScoring("foul");
+    useGameStore.getState().playAgain();
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endTurn();
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    useGameStore.getState().undo();
+    expect(useGameStore.getState().frames[0].replayVisit?.requesterId).toBe("b");
+    expect(useGameStore.getState().shooterIndex).toBe(0);
+  });
+  it("charges -4 on the final sole black and keeps the clean miss at -1", () => {
+    start(); finalBlack();
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-4);
+    expect(useGameStore.getState().session?.nextFrameFirstShooter).toBe(0);
+    start(); finalBlack();
+    useGameStore.getState().applyScoring("miss");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-1);
+  });
+  it("applies the black multiplier once without duplicating ball removal", () => {
+    start(); finalBlack();
+    useGameStore.getState().pot("black", 3);
+    const state = useGameStore.getState();
+    expect(state.frames[0].scores.a).toBe(6);
+    expect(state.ballCounts.black).toBe(0);
+    expect(state.events.find(e => e.type === "pot")?.multiplier).toBe(3);
+    expect(state.session?.runningBalance).toEqual({ a: 60, b: 0, c: -60 });
+    start(); finalBlack();
+    useGameStore.getState().foulWithOptions({ multiplier: 3 });
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-12);
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -120, b: 0, c: 120 });
+  });
+});
