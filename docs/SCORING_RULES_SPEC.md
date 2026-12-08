@@ -29,3 +29,11 @@ These are house rules, not official WPBSA scoring.
 ## Test scenarios
 B01: every ball value; B02: normal foul -2; B03: legal escape +1 with explicit setter; B04: clean no-contact miss -1; B05: wrong ball first -2; B06: in-off -2; B07: wrong contact + in-off one -2; B08: setter differs from fixed target; B09: undo/reload restores exact money and state; B10: actual foul with only final black remaining -4; B11: foul when black is on but other object balls remain -2; B12: clean no-contact escape on final black -1; B13: actual escape foul on final black -4 (apply final-black rule, no stacking).
 P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involving blue 5, pink 6, black 7 where applicable; P04: legal escape without pot scores 0; P05: foul-and-a-miss not an additional independent penalty; P06: official opponent receives penalty points.
+
+## 4. Quick scoring multiplier — owner UI proposal
+- Each scoring action has a normal one-tap action (×1) and a small, independently tappable top-right star/dot control opening a compact ×2 / ×3 / ×4 / ×5 selector; visual affordance small but accessible hit target. No accidental underlying action on opening the selector.
+- Show the signed total preview, e.g. brown +2 ×3 = +6 in ball mode, or normal foul −2 ×3 = −6. Selecting a factor applies only to that action and resets to ×1.
+- Proposed semantics: explicit scoring adjustment, not an assertion that multiple physical balls were potted simultaneously. Keep official points mode separate: standard scoring must not silently multiply a legal pot/foul or bypass red/colour sequence or remaining-ball counts. If bulk recording actual shots is intended, validate and replay legal events instead.
+- Record base value, multiplier, effective amount, reason/action and counterparty in the event/ledger. Undo one multiplier operation atomically; preview correct money; avoid duplicated turn changes or stacking penalties.
+- Pending owner clarification: multiplier is for exceptional agreed score/stake adjustment or fast entry of multiple actual shots? Which actions/modes may use it? Until resolved, design only; no new scoring behavior enabled.
+- Tests: ×1–×5 signed arithmetic, cancel/no-op, factor resets, undo, event history, correct ledger recipient, official mode constraints and mobile tap isolation.
