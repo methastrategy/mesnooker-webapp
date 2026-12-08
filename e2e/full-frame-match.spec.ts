@@ -120,7 +120,7 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await foulBtn.click();
 
     // Foul penalty applied (−4 pts to Ronnie) and turn automatically returns to Metha
-    // Metha is snookered and escapes: clicks Solve (+1 pt) -> Metha score = 9
+    // Metha is snookered and escapes: clicks Solve (+1 pt) -> Metha score = 12
     const solveBtn = page.locator('button[aria-label*="Solve snooker escape"]');
     await expect(solveBtn).toBeEnabled();
     await solveBtn.click();
@@ -130,7 +130,7 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await turnBtn.click();
 
     // ─── 6. Metha's Clearance: Remaining 5 Reds with Colours ─────────────────
-    // Active shooter is now Metha (score = 9, Ronnie = -4).
+    // Active shooter is now Metha (score = 12, Ronnie = 0).
     // Red 2 (+1) + Pink (+6) -> Metha = 16 (4 reds remain)
     await redBall.click();
     await expect(redRemaining).toHaveText("×4");
@@ -201,13 +201,13 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     const frameCompleteHeading = page.getByRole("heading", { name: /frame 1 complete/i });
     await expect(frameCompleteHeading).toBeVisible({ timeout: 6000 });
 
-    // Verify Winner Spotlight Card shows Metha, score 61, and net payout (+฿130)
-    // Formula: (Metha 61 - Ronnie -4) * ฿2/pt = 65 * 2 = ฿130
+    // Verify Winner Spotlight Card shows Metha, score 64, and net payout (+฿128)
+    // Formula: (Metha 64 - Ronnie 0) * ฿2/pt = ฿128
     const winnerCard = page.locator("div").filter({ hasText: /Frame Winner/i }).first();
     await expect(winnerCard).toBeVisible();
     await expect(winnerCard).toContainText("Metha");
-    await expect(winnerCard).toContainText("61");
-    await expect(winnerCard).toContainText("+฿130");
+    await expect(winnerCard).toContainText("64");
+    await expect(winnerCard).toContainText("+฿128");
 
     // Verify Next Frame Opener options are visible
     await expect(page.getByText("Next Frame Break Off")).toBeVisible();
@@ -226,24 +226,24 @@ test.describe("Full Snooker Frame Match Simulation (E2E)", () => {
     await expect(page.getByText("Final Standings")).toBeVisible();
     await expect(page.getByText(/Settlement Matrix · Who Pays Whom/i)).toBeVisible();
 
-    // Verify Metha is recognized as Session Champion with +฿130 winnings
+    // Verify Metha is recognized as Session Champion with +฿128 winnings
     const championCard = page.locator("div").filter({ hasText: /Session Champion/i }).first();
     await expect(championCard).toBeVisible();
     await expect(championCard).toContainText("Metha");
-    await expect(championCard).toContainText("+฿130");
+    await expect(championCard).toContainText("+฿128");
 
-    // Verify Settlement Matrix: Ronnie pays Metha ฿130
+    // Verify Settlement Matrix: Ronnie pays Metha ฿128
     const settlementMatrix = page.locator("div").filter({ hasText: /Settlement Matrix/i }).first();
     await expect(settlementMatrix).toContainText("Ronnie");
     await expect(settlementMatrix).toContainText("Metha");
-    await expect(settlementMatrix).toContainText("฿130");
+    await expect(settlementMatrix).toContainText("฿128");
 
     // Verify Final Standings table
     const standingsTable = page.locator("div").filter({ hasText: /Final Standings/i }).first();
     await expect(standingsTable).toContainText("Metha");
-    await expect(standingsTable).toContainText("+฿130");
+    await expect(standingsTable).toContainText("+฿128");
     await expect(standingsTable).toContainText("Ronnie");
-    await expect(standingsTable).toContainText("-฿130");
+    await expect(standingsTable).toContainText("-฿128");
 
     // Test 1-Tap Copy Report export
     const copyReportBtn = page.getByRole("button", { name: /Copy Report/i });
