@@ -75,23 +75,26 @@ export function computeFrameMoney(args: {
       }
     }
     units = units ?? 0;
-    const value = units * moneyRate;
+    // Quantize once per transfer; debit and credit must use identical satang.
+    const rawValue = units * moneyRate;
+    const value = Math.sign(rawValue) * Math.round((Math.abs(rawValue) + Number.EPSILON) * 100);
 
-    if (Math.abs(value) < 1e-9) continue;
+    if (value === 0) continue;
 
     net[id] = (net[id] ?? 0) + value;
     const targetId = targetCycle[id];
     if (targetId) {
       net[targetId] = (net[targetId] ?? 0) - value;
       if (value > 0) {
-        flows.push({ fromId: targetId, toId: id, amount: Math.round(value * 100) / 100 });
+        flows.push({ fromId: targetId, toId: id, amount: value / 100 });
       } else {
-        flows.push({ fromId: id, toId: targetId, amount: Math.round(-value * 100) / 100 });
+        flows.push({ fromId: id, toId: targetId, amount: -value / 100 });
       }
     }
   }
 
-  for (const k of Object.keys(net)) net[k] = Math.round(net[k] * 100) / 100;
+  // The accumulator is integer satang; public balances remain in baht.
+  for (const k of Object.keys(net)) net[k] /= 100;
   return { net, flows };
 }
 
