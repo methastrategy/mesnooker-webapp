@@ -48,11 +48,16 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
     const qrBtn = page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย");
     await expect(qrBtn).toHaveCount(1);
     await expect(qrBtn).toBeVisible();
-    const transferRow = page.locator("div").filter({
-      has: qrBtn,
-    }).filter({
-      has: page.getByRole("button", { name: "Pay", exact: true }),
-    }).last();
+    // The QR and Pay buttons are in a nested action group. Select the
+    // nearest enclosing div that also contains the actual transfer parties.
+    const recipientName = page.getByText("Metha", { exact: true });
+    const debtorName = page.getByText("Player 2", { exact: true });
+    const transferRow = page.locator("div")
+      .filter({ has: qrBtn })
+      .filter({ has: page.getByRole("button", { name: "Pay", exact: true }) })
+      .filter({ has: recipientName })
+      .filter({ has: debtorName })
+      .last();
     await expect(transferRow.getByText("Metha", { exact: true })).toBeVisible();
     await expect(transferRow.getByText("Player 2", { exact: true })).toBeVisible();
 
