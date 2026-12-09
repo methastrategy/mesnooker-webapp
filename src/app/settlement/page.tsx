@@ -35,6 +35,7 @@ export default function SettlementPage() {
       transfer.fromPlayerId === payment.fromPlayerId &&
       transfer.toPlayerId === payment.toPlayerId &&
       Math.round(transfer.amount * 100) === payment.amountSatang)) || [];
+  const feeLocked = !!latest?.payments?.some(payment => !payment.reversedAt);
   const payments: PaymentRecord[] = transfers.map((transfer) => {
     const id = transfer.fromPlayerId + "->" + transfer.toPlayerId;
     const previous = !isPreview && latest?.payments?.findLast((payment) =>
@@ -106,6 +107,7 @@ export default function SettlementPage() {
                   {players.find((p) => p.id === payment.toPlayerId)?.nickname ?? payment.toPlayerId}
                   {" · "}
                   {payment.amountSatang === null ? (locale === "th" ? "ไม่ทราบยอดเดิม" : "Previous amount unknown") : formatMoney(payment.amountSatang / 100)}
+                  {latest && <button type="button" className="ml-2 underline" onClick={() => { if (window.confirm(locale === "th" ? "ยืนยันเฉพาะเมื่อรายการเดิมบันทึกผิดหรือมีการคืนเงินจริงแล้ว การยกเลิกนี้ไม่คืนเงินอัตโนมัติ" : "Only continue if the record was incorrect or the money has actually been returned. This does not refund money.")) undoPayment(latest.id, payment.fromPlayerId, payment.toPlayerId, payment.amountSatang); }}>{locale === "th" ? "แก้ไขบันทึกเดิม" : "Correct previous record"}</button>}
                 </p>
               ))}
             </div>
@@ -116,16 +118,17 @@ export default function SettlementPage() {
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm">
                   {locale === "th" ? "ค่าโต๊ะ (บาท)" : "Table fee (THB)"}
-                  <input type="number" min="0" step="0.01" className="min-h-11 w-full rounded-lg border border-input bg-card px-3" defaultValue={latest.tableFee ?? 0} key={latest.id + "-fee"} onBlur={e => { const amount = Number(e.target.value); if (Number.isFinite(amount) && amount >= 0) setTableFee(latest.id, amount, latest.tableFeePayerId); }} />
+                  <input disabled={feeLocked} type="number" min="0" step="0.01" className="min-h-11 w-full rounded-lg border border-input bg-card px-3" defaultValue={latest.tableFee ?? 0} key={latest.id + "-fee"} onBlur={e => { const amount = Number(e.target.value); if (Number.isFinite(amount) && amount >= 0) setTableFee(latest.id, amount, latest.tableFeePayerId); }} />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                   {locale === "th" ? "ใครจ่ายค่าโต๊ะทั้งหมดแล้ว" : "Who paid the full table fee?"}
-                  <select className="min-h-11 rounded-lg border border-input bg-card px-3" value={latest.tableFeePayerId ?? ""} onChange={e => setTableFee(latest.id, latest.tableFee ?? 0, e.target.value)}>
+                  <select disabled={feeLocked} className="min-h-11 rounded-lg border border-input bg-card px-3" value={latest.tableFeePayerId ?? ""} onChange={e => setTableFee(latest.id, latest.tableFee ?? 0, e.target.value)}>
                     <option value="">{locale === "th" ? "ยังไม่ได้ระบุ" : "Not selected"}</option>
                     {players.map(p => <option key={p.id} value={p.id}>{p.nickname}</option>)}
                   </select>
                 </label>
               </div>
+              {feeLocked && <p className="mt-2 text-sm text-muted-foreground">{locale === "th" ? "ล็อกค่าโต๊ะหลังบันทึกการชำระเงิน เพื่อป้องกันการเรียกเก็บซ้ำ" : "Table fee is locked after payment is recorded to prevent duplicate charges."}</p>}
               {feeInfo?.unresolved ? <p className="mt-2 text-sm text-gold" role="status">{locale === "th" ? "ยังไม่รวมค่าโต๊ะในรายการโอน กรุณาระบุผู้จ่ายจริง" : "Fee excluded from transfers until the actual payer is selected."}</p> : null}
               {(latest.tableFee ?? 0) > 0 && feeInfo && <div className="mt-3 grid grid-cols-2 gap-1 text-xs text-muted-foreground">
                 {players.map(p => <span key={p.id}>{p.nickname}: {formatMoney(feeInfo.shares[p.id] ?? 0)}</span>)}
@@ -137,7 +140,7 @@ export default function SettlementPage() {
               runningBalance={balances}
               players={players}
               payments={payments}
-              onMarkPaid={isPreview || !latest || feeInfo?.unresolved ? undefined : (key) => paymentAction(key, false)}
+              onMarkPaid={isPreview || !latest || feeInfo?.unresolved || reviewPayments.length > 0 ? undefined : (key) => paymentAction(key, false)}
               onUndoPayment={isPreview || !latest ? undefined : (key) => paymentAction(key, true)}
               onUpdatePromptPay={isPreview || !latest ? undefined : (playerId, value) => updatePromptPay(latest.id, playerId, value)}
             />
