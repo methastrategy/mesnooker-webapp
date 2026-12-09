@@ -21,6 +21,8 @@ import {
   computeFrameMoney,
   mergeRunning,
   tableFeeSettlement,
+  optimizeTransfers,
+  archivedSettlementBalances,
   type MoneyResult,
 } from "@/lib/money";
 import type {
@@ -179,7 +181,7 @@ interface GameStore extends PersistShape {
   updatePlayerPromptPay: (playerId: string, promptpayId: string) => void;
   updateArchivedPromptPay: (gameId: string, playerId: string, promptpayId: string) => void;
   confirmArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number) => void;
-  undoArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number) => void;
+  undoArchivedPayment: (gameId: string, fromPlayerId: string, toPlayerId: string, amountSatang: number | null) => void;
   /** Advanced tactical snooker rules & governance */
   setFreeBall: (active: boolean) => void;
   foulWithOptions: (opts?: { points?: number; playAgain?: boolean; multiplier?: number }) => void;
@@ -997,7 +999,7 @@ export const useGameStore = create<GameStore>()(
         if (!Number.isFinite(fee) || fee < 0 || !Number.isSafeInteger(Math.round(fee * 100))) return;
         const feeVal = Math.round(fee * 100) / 100;
         const history = get().history.map((g) => {
-          if (g.id !== gameId) return g;
+          if (g.id !== gameId || g.payments?.some(payment => !payment.reversedAt)) return g;
           const selected = payerId ?? g.tableFeePayerId;
           const payer = feeVal > 0 && g.players.some(p => p.id === selected) ? selected : undefined;
           const { balances } = tableFeeSettlement(g.rawBalances, g.players, feeVal, payer);
@@ -1091,18 +1093,29 @@ export const useGameStore = create<GameStore>()(
               ? { ...player, promptpayId: promptpayId.trim() } : player),
           }),
         })),
-      confirmArchivedPayment: (gameId, fromPlayerId, toPlayerId, amountSatang) =>
+      confirmArchivedPayment: (gameId, fromPlayerId, toPlayerId, amountSatang) => {
+        if (!Number.isSafeInteger(amountSatang) || amountSatang <= 0 || fromPlayerId === toPlayerId) return;
         set((s) => ({
-          history: s.history.map((game) => game.id !== gameId || (game.payments ?? []).some((payment) =>
-            payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId &&
-            payment.amountSatang === amountSatang && !payment.reversedAt) ? game : {
-            ...game,
-            payments: [...(game.payments ?? []).map((payment) =>
-              payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId && !payment.reversedAt
-                ? { ...payment, reversedAt: Date.now() } : payment),
-              { fromPlayerId, toPlayerId, amountSatang, confirmedAt: Date.now() }],
+          history: s.history.map((game) => {
+            if (game.id !== gameId) return game;
+            if (tableFeeSettlement(game.rawBalances, game.players, game.tableFee ?? 0, game.tableFeePayerId).unresolved) return game;
+            const transfers = optimizeTransfers(archivedSettlementBalances(game), game.players);
+            const matches = (payment: { fromPlayerId: string; toPlayerId: string; amountSatang: number | null }) =>
+              transfers.some(t => t.fromPlayerId === payment.fromPlayerId && t.toPlayerId === payment.toPlayerId &&
+                Math.round(t.amount * 100) === payment.amountSatang);
+            const active = (game.payments ?? []).filter(payment => !payment.reversedAt);
+            // Never replace a confirmed payment implicitly. Unmatched legacy or
+            // changed obligations require an explicit record correction.
+            if (!matches({ fromPlayerId, toPlayerId, amountSatang }) ||
+                active.some(payment => !matches(payment) ||
+                  (payment.fromPlayerId === fromPlayerId && payment.toPlayerId === toPlayerId))) return game;
+            return {
+              ...game,
+              payments: [...(game.payments ?? []), { fromPlayerId, toPlayerId, amountSatang, confirmedAt: Date.now() }],
+            };
           }),
-        })),
+        }));
+      },
       undoArchivedPayment: (gameId, fromPlayerId, toPlayerId, amountSatang) =>
         set((s) => ({
           history: s.history.map((game) => game.id !== gameId ? game : {
