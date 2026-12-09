@@ -44,13 +44,19 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
     await expect(page).toHaveURL("/settlement");
     await expect(page.getByRole("heading", { name: /table settlement/i })).toBeVisible();
 
-    // Verify transfer row exists between Player 2 and Metha
-    await expect(page.getByText("Metha", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Player 2", { exact: true }).first()).toBeVisible();
+    // Scope assertions to the actual transfer row, not the table-fee payer select.
+    const qrBtn = page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย");
+    await expect(qrBtn).toHaveCount(1);
+    await expect(qrBtn).toBeVisible();
+    const transferRow = page.locator("div").filter({
+      has: qrBtn,
+    }).filter({
+      has: page.getByRole("button", { name: "Pay", exact: true }),
+    }).last();
+    await expect(transferRow.getByText("Metha", { exact: true })).toBeVisible();
+    await expect(transferRow.getByText("Player 2", { exact: true })).toBeVisible();
 
     // 4. Find and click PromptPay QR button on the transfer row
-    const qrBtn = page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย");
-    await expect(qrBtn).toBeVisible();
     await qrBtn.click();
 
     // 5. Modal should open asking for recipient's (Metha's) PromptPay ID
@@ -82,7 +88,7 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
 
     // 10. Modal closes and transfer row reflects Paid state
     await expect(page.locator("img[alt='PromptPay QR Code']")).not.toBeVisible();
-    await expect(page.getByRole("button", { name: /paid/i }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Paid", exact: true })).toBeVisible();
     await expect(page.getByText("Fully Settled", { exact: true })).toBeVisible();
   });
 });
