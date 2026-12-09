@@ -541,3 +541,30 @@ describe("actual snooker setter", () => {
     expect(useGameStore.getState().session?.runningBalance).toEqual({ a: 10, b: -10, c: 0 });
   });
 });
+
+describe("archived settlement integrity", () => {
+  it("rejects invalid and duplicate confirmations and protects confirmed obligations from fee edits", () => {
+    const a: Player = { id: "settle-a", nickname: "A", color: "red" };
+    const b: Player = { id: "settle-b", nickname: "B", color: "yellow" };
+    useGameStore.getState().startSession({ players: [a,b], mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endFrame();
+    const archived = useGameStore.getState().archiveAndReset()!;
+    const game = () => useGameStore.getState().history.find(g => g.id === archived.id)!;
+    const confirm = (amount: number) => useGameStore.getState().confirmArchivedPayment(archived.id, b.id, a.id, amount);
+    confirm(-1000);
+    confirm(500);
+    expect(game().payments ?? []).toHaveLength(0);
+    confirm(1000);
+    confirm(1000);
+    confirm(2000);
+    expect(game().payments).toHaveLength(1);
+    expect(game().payments?.[0].amountSatang).toBe(1000);
+    const fee = game().tableFee;
+    useGameStore.getState().setArchivedTableFee(archived.id, 100, a.id);
+    expect(game().tableFee).toBe(fee);
+    useGameStore.getState().undoArchivedPayment(archived.id, b.id, a.id, 1000);
+    useGameStore.getState().setArchivedTableFee(archived.id, 100, a.id);
+    expect(game().tableFee).toBe(100);
+  });
+});
