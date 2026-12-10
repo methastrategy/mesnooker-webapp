@@ -311,45 +311,24 @@ export const useGameStore = create<GameStore>()(
       },
 
       endSession: () => {
-        const { session, frames } = get();
+        if (!get().session) return null;
+        // Finalize through the same ledger path as a manually ended frame.
+        get().endFrame();
+        const session = get().session;
         if (!session) return null;
-        const f = frames[frames.length - 1];
-        if (f && !f.endedAt) f.endedAt = Date.now();
-        set({ frames: [...frames], session: { ...session, status: "ended" } });
-        return { ...session, status: "ended" };
+        const ended: SessionSummary = { ...session, status: "ended" };
+        set({ session: ended });
+        return ended;
       },
 
       archiveAndReset: () => {
+        if (!get().session) return null;
+        // This also records the winner and statistics for a mid-frame ending.
+        // endFrame is idempotent, so already finalized frames are not charged twice.
+        get().endFrame();
         const st = get();
         if (!st.session) return null;
-        // finalize active frame (settle money into running balance as endFrame does)
-        const f = st.frames[st.frames.length - 1];
-        let currentNet: Record<string, number> | null = null;
-        if (f && !f.endedAt) {
-          // An un-ended frame (e.g. mid-play) gets ended now. Its money is then
-          // merged below. Frames already ended via endFrame() had their money
-          // merged into runningBalance at that time, so we must NOT add again.
-          const frameEvents = st.events.filter((e) => e.frameId === f.id && !e.undone);
-          const money: MoneyResult = computeFrameMoney({
-            events: frameEvents,
-            mode: f.mode,
-            players: st.players,
-            scores: f.scores,
-            ballCounts: Object.fromEntries(
-              st.players.map((p) => [p.id, pottedBallsPerPlayer(frameEvents, p.id)])
-            ),
-            targetCycle: f.targetCycle,
-            moneyPer: st.moneyPer,
-            moneyRate: st.moneyRate,
-          });
-          f.money = money.net;
-          f.endedAt = Date.now();
-          currentNet = money.net;
-        }
-        // merge the last frame's net into the running balance
-        const running = currentNet
-          ? mergeRunning(st.session.runningBalance, currentNet)
-          : st.session.runningBalance;
+        const running = st.session.runningBalance;
         const totalPoints = st.frames.reduce(
           (s, fr) =>
             s +
