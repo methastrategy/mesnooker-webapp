@@ -46,17 +46,22 @@ export default function SettlementPage() {
       : "pending";
     return { ...transfer, id, status };
   });
+  const pendingTransfers = transfers.filter(transfer =>
+    !payments.some(payment => payment.id === transfer.fromPlayerId + "->" + transfer.toPlayerId && payment.status === "paid"));
+  const canCollect = !!latest && !isPreview && !feeInfo?.unresolved && reviewPayments.length === 0;
   const paymentAction = (key: string, undo: boolean) => {
     if (!latest || isPreview) return;
     const transfer = transfers.find((item) => `${item.fromPlayerId}->${item.toPlayerId}` === key);
     if (!transfer) return;
     const args = [latest.id, transfer.fromPlayerId, transfer.toPlayerId, Math.round(transfer.amount * 100)] as const;
-    if (undo) undoPayment(...args);
-    else confirmPayment(...args);
+    if (undo) {
+      if (window.confirm(locale === "th" ? "ยกเลิกเฉพาะบันทึกที่ผิดหรือเมื่อคืนเงินจริงแล้ว ระบบไม่คืนเงินอัตโนมัติ" : "Only undo an incorrect record or a payment that was actually refunded. This does not refund money.")) undoPayment(...args);
+    } else if (canCollect) confirmPayment(...args);
   };
 
   async function copySummary() {
-    const text = transfers.map((transfer) => [
+    if (!canCollect) return;
+    const text = pendingTransfers.map((transfer) => [
       transfer.fromName,
       t("settlement.pays", locale),
       transfer.toName,
@@ -137,15 +142,16 @@ export default function SettlementPage() {
           )}
           <div className="mt-4">
             <SettlementPanel
+              key={match.id}
               runningBalance={balances}
               players={players}
               payments={payments}
-              onMarkPaid={isPreview || !latest || feeInfo?.unresolved || reviewPayments.length > 0 ? undefined : (key) => paymentAction(key, false)}
+              onMarkPaid={canCollect ? (key) => paymentAction(key, false) : undefined}
               onUndoPayment={isPreview || !latest ? undefined : (key) => paymentAction(key, true)}
               onUpdatePromptPay={isPreview || !latest ? undefined : (playerId, value) => updatePromptPay(latest.id, playerId, value)}
             />
           </div>
-          {!isPreview && transfers.length > 0 && (
+          {canCollect && pendingTransfers.length > 0 && (
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <button type="button" className="club-primary inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-semibold" onClick={copySummary}>
                 <Copy size={16} aria-hidden="true" /> {t("settlement.copy", locale)}
