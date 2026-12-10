@@ -23,13 +23,23 @@ describe("archived settlement", () => {
     expect(useGameStore.getState().players).toEqual([]);
   });
 
-  it("retains prior confirmations with amounts when re-confirmed and reversed", () => {
+  it("requires explicit correction before confirming a changed obligation", () => {
     const id = useGameStore.getState().history[0].id;
     useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1000);
     useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1000);
     expect(useGameStore.getState().history[0].payments).toHaveLength(1);
     useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1200);
     let records = useGameStore.getState().history[0].payments!;
+    expect(records).toHaveLength(1);
+    expect(records[0].amountSatang).toBe(1000);
+    expect(records[0].reversedAt).toBeUndefined();
+
+    // Explicit correction, then recompute a real obligation (10 + 4/2).
+    useGameStore.getState().undoArchivedPayment(id, "b", "a", 1000);
+    useGameStore.getState().setArchivedTableFee(id, 4, "a");
+    useGameStore.getState().confirmArchivedPayment(id, "b", "a", 1200);
+    records = useGameStore.getState().history[0].payments!;
+    expect(records).toHaveLength(2);
     expect(records[0].amountSatang).toBe(1000);
     expect(records[0].reversedAt).toBeDefined();
     expect(records[1].amountSatang).toBe(1200);
