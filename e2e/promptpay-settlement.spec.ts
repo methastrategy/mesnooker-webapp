@@ -95,5 +95,13 @@ test.describe("PromptPay EMVCo QR Settlement (E2E)", () => {
     await expect(page.locator("img[alt='PromptPay QR Code']")).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Paid", exact: true })).toBeVisible();
     await expect(page.getByText("Fully Settled", { exact: true })).toBeVisible();
+    // A confirmed transfer must not be offered for collection a second time.
+    await expect(page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /copy Player 2/i })).toHaveCount(0);
+    await expect(page.getByLabel("Table fee (THB)", { exact: true })).toBeDisabled();
+    await expect(page.getByLabel("Who paid the full table fee?", { exact: true })).toBeDisabled();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Paid", exact: true })).toBeVisible();
+    await expect(page.getByText("Fully Settled", { exact: true })).toBeVisible();
   });
 });
