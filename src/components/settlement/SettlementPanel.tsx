@@ -54,6 +54,12 @@ export function SettlementPanel({
     0
   );
 
+  // Discard stale QR amounts if the underlying transfer changes.
+  const validPromptPay = activePromptPay && transfers.some(t =>
+    t.fromPlayerId === activePromptPay.fromPlayerId &&
+    t.toPlayerId === activePromptPay.toPlayerId &&
+    t.amount === activePromptPay.amount &&
+    !paidMap.has(t.fromPlayerId + "->" + t.toPlayerId));
   const activeRecipient = activePromptPay ? playerMap.get(activePromptPay.toPlayerId) : null;
   const activeDebtor = activePromptPay ? playerMap.get(activePromptPay.fromPlayerId) : undefined;
 
@@ -159,12 +165,12 @@ export function SettlementPanel({
                       </Button>
                     )}
 
-                    {onMarkPaid && onUndoPayment && (
+                    {(paid ? onUndoPayment : onMarkPaid) && (
                       <Button
                         variant={paid ? "outline" : "default"}
                         size="sm"
                         className="h-11 rounded-full px-3.5 text-xs font-semibold sm:px-4 sm:text-sm"
-                        onClick={() => (paid ? onUndoPayment(key) : onMarkPaid(key))}
+                        onClick={() => (paid ? onUndoPayment?.(key) : onMarkPaid?.(key))}
                       >
                         {paid ? <Check size={14} /> : <CreditCard size={14} />}
                         <span>{paid ? (locale === "th" ? "จ่ายแล้ว" : "Paid") : (locale === "th" ? "จ่าย" : "Pay")}</span>
@@ -174,13 +180,13 @@ export function SettlementPanel({
                 </motion.div>
               );
             })}
-            {onMarkPaid && <PaymentActions transfers={transfers} />}
+            {onMarkPaid && <PaymentActions transfers={transfers.filter(t => !paidMap.has(t.fromPlayerId + "->" + t.toPlayerId))} />}
           </div>
         )}
       </div>
 
       {/* PromptPay Modal */}
-      {activePromptPay && activeRecipient && onMarkPaid && (
+      {validPromptPay && activePromptPay && activeRecipient && onMarkPaid && (
         <PromptPayModal
           isOpen={true}
           onClose={() => setActivePromptPay(null)}
