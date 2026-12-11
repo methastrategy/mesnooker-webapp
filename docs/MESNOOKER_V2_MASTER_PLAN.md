@@ -31,7 +31,7 @@ Gate: deterministic replay reproduces scores, balls, turn, break and frame statu
 - [ ] Normalize each monetary transaction to integer satang once, use same amount for debit and credit; validate rates, target IDs/cycle and finite values.
 - [ ] Derive running ledger from completed frames; ensure no duplicate finalization and no silent missing targets; support negative scores.
 - [ ] Separate winnings, table fees, who paid table, final balance and transfers. Split fee in whole satang with deterministic remainder; credit actual payer(s) or use explicit external recipient. Do not infer payer for legacy data. Show unresolved fee separately and block false settled states.
-- [ ] Reconcile pending/partial/paid/reversed transfers with outstanding balances; avoid mutating paid obligations silently when fees or rules change; PromptPay QR amount matches residual.
+- [ ] Reconcile pending/partial/paid/reversed transfers with outstanding balances; avoid mutating paid obligations silently when fees or rules change; Cash settlement lists who pays whom from exact net balances; no QR generation.
 - [ ] Test 2–8 players, fractional rates, zero/negative scores, fees 100/3, multiple payers, archived payments, reload, history exports and conservation.
 Gate: internal ledger sums to zero including explicit external recipient if relevant; transfers reconcile every satang and paid status is auditable.
 
@@ -39,14 +39,14 @@ Gate: internal ledger sums to zero including explicit external recipient if rele
 - [ ] Mobile-first design system: dark felt charcoal, restrained emerald action, amber financial highlight, semantic red/green with text, readable Thai/English numerals, consistent type/spacing; light mode only if justified by existing preferences.
 - [ ] Home: resume match as primary; quick start, recent sessions, stats shortcut. Setup: players/roster → rule preset → rate/reds/order → review; expose advanced rules without clutter.
 - [ ] Live match: fixed shooter/target and score; compact adaptive scoreboard (2–8 players, no horizontal page scroll), legal ball pad and accessible labelled balls, next-turn/undo reachable by thumb, foul/free-ball/miss in clear contextual actions; progressive disclosure for event log and money. Prevent accidental taps, show success/errors.
-- [ ] Frame summary: winner/tie, breakdown, next frame vs end session; settlement: who pays whom, table payer selection, pending totals, QR and partial payments.
+- [ ] Frame summary: winner/tie, breakdown, next frame vs end session; settlement: who pays whom, table payer selection, pending totals and optional cash payment records.
 - [ ] History/stats/player/settings: searchable history, frame drilldown, export, clear money units, safe destructive actions and bilingual settings.
 - [ ] Keep existing mascot only where appropriate, reduced motion, safe areas, touch targets >=44 CSS px where feasible; keyboard/focus, contrast and 320–430px responsive test, plus tablet/desktop.
 Gate: common scoring action one tap; no layout overflow; all existing functional flows preserved; browser screenshots at representative widths.
 
 ### P4 — Data, security and performance (P1)
 - [ ] Map local Zustand persistence, schema versions and migrations, auth routes, Neon DB and actual sync scope. Backup/export before migrations; no production database edits without verified backup/rollback.
-- [ ] Audit server-side session checks, password hashing, rate limits, input validation, authorization, SQL parameterization, secrets, promptpay identifiers, PWA caching of private responses; no secret values in logs.
+- [ ] Audit server-side session checks, password hashing, rate limits, input validation, authorization, SQL parameterization, secrets, legacy payment identifiers, PWA caching of private responses; no secret values in logs.
 - [ ] Verify offline/reload and service-worker cache invalidation; clarify single-device vs real-time sync. Avoid introducing a paid service or new dependencies without need.
 - [ ] Measure bundle and interaction performance; remove dead code only after evidence; correct stale README/deploy docs.
 Gate: backward-compatible data and security regression tests; no unverified claims about sync.
@@ -88,3 +88,7 @@ See [SCORING_RULES_SPEC.md](SCORING_RULES_SPEC.md). Implement in order: contextu
 - A button cannot fix incorrect settlement; domain and ledger integration precede exposing the control.
 - Full-ball visibility is physically arranged by players, not detected by the app. The house rule is distinct from international play again.
 - Black-related multiplier never represents multiple physical pots. No stacking of penalties or re-opening a completed frame accidentally.
+
+
+### Scope update — 2026-12-11
+Owner clarified that players settle in cash. Remove PromptPay QR from the active settlement experience and its required E2E scenario. Keep game-only net balances and who-pays-whom visible immediately after ending a match; link to table fee adjustment and optional cash payment records. Do not confuse a finalized game with actual receipt of cash. Preserve existing financial validation and historical records; cash settlement regression must pass before release. Legacy PromptPay data/components may remain temporarily for compatibility until separately audited. No automatic money movement is required.
