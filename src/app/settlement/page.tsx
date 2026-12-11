@@ -16,7 +16,6 @@ export default function SettlementPage() {
   const confirmPayment = useGameStore((s) => s.confirmArchivedPayment);
   const setTableFee = useGameStore((s) => s.setArchivedTableFee);
   const undoPayment = useGameStore((s) => s.undoArchivedPayment);
-  const updatePromptPay = useGameStore((s) => s.updateArchivedPromptPay);
   const locale = useGameStore((s) => s.locale);
   const [copyStatus, setCopyStatus] = useState<"idle" | "success" | "error">("idle");
   const [selectedId, setSelectedId] = useState("");
@@ -134,7 +133,7 @@ export default function SettlementPage() {
                 </label>
               </div>
               {feeLocked && <p className="mt-2 text-sm text-muted-foreground">{locale === "th" ? "ล็อกค่าโต๊ะหลังบันทึกการชำระเงิน เพื่อป้องกันการเรียกเก็บซ้ำ" : "Table fee is locked after payment is recorded to prevent duplicate charges."}</p>}
-              {feeInfo?.unresolved ? <p className="mt-2 text-sm text-gold" role="status">{locale === "th" ? "ยังไม่รวมค่าโต๊ะในรายการโอน กรุณาระบุผู้จ่ายจริง" : "Fee excluded from transfers until the actual payer is selected."}</p> : null}
+              {feeInfo?.unresolved ? <p className="mt-2 text-sm text-gold" role="status">{locale === "th" ? "ยังไม่รวมค่าโต๊ะในรายการจ่าย กรุณาระบุผู้จ่ายจริง" : "Fee excluded from cash settlement until the actual payer is selected."}</p> : null}
               {(latest.tableFee ?? 0) > 0 && feeInfo && <div className="mt-3 grid grid-cols-2 gap-1 text-xs text-muted-foreground">
                 {players.map(p => <span key={p.id}>{p.nickname}: {formatMoney(feeInfo.shares[p.id] ?? 0)}</span>)}
               </div>}
@@ -148,7 +147,6 @@ export default function SettlementPage() {
               payments={payments}
               onMarkPaid={canCollect ? (key) => paymentAction(key, false) : undefined}
               onUndoPayment={isPreview || !latest ? undefined : (key) => paymentAction(key, true)}
-              onUpdatePromptPay={isPreview || !latest ? undefined : (playerId, value) => updatePromptPay(latest.id, playerId, value)}
             />
           </div>
           {canCollect && pendingTransfers.length > 0 && (
