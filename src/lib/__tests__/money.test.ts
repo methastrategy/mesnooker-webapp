@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeFrameMoney, potMoney, optimizeTransfers } from "../money";
+import { computeFrameMoney, potMoney, optimizeTransfers, tableFeeSettlement } from "../money";
 import type { Player } from "@/types";
 
 describe("Snooker Money Engine", () => {
@@ -181,5 +181,56 @@ describe("Snooker Money Engine", () => {
 
     const sum = Object.values(res.net).reduce((a, b) => a + b, 0);
     expect(Math.abs(sum)).toBeLessThan(1e-6);
+  });
+
+  it("reconciles fractional-rate frame balances with rounded transfer flows", () => {
+    const players = [pA, pB, pC];
+    const result = computeFrameMoney({
+      mode: "points", players,
+      scores: { pA: 1, pB: 2, pC: 3 },
+      targetCycle: { pA: "pC", pB: "pA", pC: "pB" },
+      moneyPer: "point", moneyRate: 0.333,
+    });
+    expect(result.net).toEqual({ pA: -0.34, pB: -0.33, pC: 0.67 });
+    const ledger: Record<string, number> = { pA: 0, pB: 0, pC: 0 };
+    for (const flow of result.flows) {
+      const satang = Math.round(flow.amount * 100);
+      ledger[flow.fromId] -= satang;
+      ledger[flow.toId] += satang;
+    }
+    for (const p of players) expect(Math.round(result.net[p.id] * 100)).toBe(ledger[p.id]);
+    expect(Object.values(ledger).reduce((sum, amount) => sum + amount, 0)).toBe(0);
+  });
+
+  it("rounds positive and negative half-satang transactions symmetrically", () => {
+    const result = computeFrameMoney({
+      mode: "balls", players: [pA, pB],
+      scores: { pA: 1, pB: -1 },
+      targetCycle: { pA: "pB", pB: "pA" },
+      moneyPer: "ball", moneyRate: 0.005,
+    });
+    expect(result.net).toEqual({ pA: 0.02, pB: -0.02 });
+    expect(result.flows.map((flow) => flow.amount)).toEqual([0.01, 0.01]);
+  });
+});
+
+describe("table fee reimbursement", () => {
+  const players: Player[] = [
+    { id: "a", nickname: "A", color: "red" },
+    { id: "b", nickname: "B", color: "yellow" },
+    { id: "c", nickname: "C", color: "green" },
+  ];
+  it("splits 100 THB among three players exactly and reimburses the real payer", () => {
+    const result = tableFeeSettlement({ a: 50, b: -20, c: -30 }, players, 100, "b");
+    expect(result.shares).toEqual({ a: 33.34, b: 33.33, c: 33.33 });
+    expect(result.balances).toEqual({ a: 16.66, b: 46.67, c: -63.33 });
+    expect(Object.values(result.balances).reduce((sum, v) => sum + Math.round(v * 100), 0)).toBe(0);
+    expect(result.unresolved).toBe(false);
+  });
+  it("does not silently allocate a fee without the actual payer", () => {
+    const raw = { a: 50, b: -20, c: -30 };
+    const result = tableFeeSettlement(raw, players, 100);
+    expect(result.balances).toEqual(raw);
+    expect(result.unresolved).toBe(true);
   });
 });

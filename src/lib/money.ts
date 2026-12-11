@@ -1,4 +1,4 @@
-import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player } from "@/types";
+import type { BallCounts, BallColor, GameMode, MoneyRateUnit, Player, GameEvent, ArchivedGame } from "@/types";
 import { ballValue } from "./rules";
 
 export interface MoneyResult {
@@ -48,10 +48,45 @@ export function computeFrameMoney(args: {
   targetCycle: Record<string, string>;
   moneyPer: MoneyRateUnit;
   moneyRate: number;
+  /** New events carry their actual counterparty. Legacy score-only callers still work. */
+  events?: readonly Pick<GameEvent, "playerId" | "targetId" | "type" | "points" | "undone" | "scoreRecipientId" | "scoreDelta">[];
 }): MoneyResult {
-  const { players, scores, targetCycle, moneyRate, moneyPer, ballCounts } = args;
+  const { players, scores, targetCycle, moneyRate, moneyPer, ballCounts, events = [] } = args;
   const net: Record<string, number> = Object.fromEntries(players.map((p) => [p.id, 0]));
   const flows: MoneyResult["flows"] = [];
+
+  const ids = new Set(players.map(p => p.id));
+  if (ids.size !== players.length || !Number.isFinite(moneyRate) || moneyRate < 0) {
+    throw new Error("Invalid frame money inputs");
+  }
+  const accounted: Record<string, number> = {};
+  const post = (id: string, targetId: string | undefined, units: number) => {
+    if (!Number.isFinite(units)) throw new Error("Invalid score");
+    if (units === 0) return;
+    if (!targetId || !ids.has(id) || !ids.has(targetId) || id === targetId) {
+      throw new Error("Invalid scoring counterparty");
+    }
+    const rawValue = units * moneyRate;
+    const value = Math.sign(rawValue) * Math.round((Math.abs(rawValue) + Number.EPSILON) * 100);
+    if (!Number.isSafeInteger(value)) throw new Error("Invalid monetary amount");
+    if (value === 0) return;
+    net[id] += value;
+    net[targetId] -= value;
+    flows.push(value > 0
+      ? { fromId: targetId, toId: id, amount: value / 100 }
+      : { fromId: id, toId: targetId, amount: -value / 100 });
+  };
+
+  // Post explicit shot events exactly once. Counterparties are frozen on the
+  // event, so a temporary replay visit cannot rewrite earlier obligations.
+  for (const event of events) {
+    if (event.undone || !["pot", "foul", "snooker_miss", "snooker_hit"].includes(event.type)) continue;
+    if (!ids.has(event.playerId)) throw new Error("Unknown scorer");
+    post(event.playerId, event.targetId ?? targetCycle[event.playerId], event.points);
+    const scoreId = event.scoreRecipientId ?? event.playerId;
+    if (!ids.has(scoreId)) throw new Error("Unknown score recipient");
+    accounted[scoreId] = (accounted[scoreId] ?? 0) + (event.scoreDelta ?? event.points);
+  }
 
   for (const p of players) {
     const id = p.id;
@@ -74,24 +109,13 @@ export function computeFrameMoney(args: {
           (bc.black ?? 0) * 2;
       }
     }
-    units = units ?? 0;
-    const value = units * moneyRate;
-
-    if (Math.abs(value) < 1e-9) continue;
-
-    net[id] = (net[id] ?? 0) + value;
-    const targetId = targetCycle[id];
-    if (targetId) {
-      net[targetId] = (net[targetId] ?? 0) - value;
-      if (value > 0) {
-        flows.push({ fromId: targetId, toId: id, amount: Math.round(value * 100) / 100 });
-      } else {
-        flows.push({ fromId: id, toId: targetId, amount: Math.round(-value * 100) / 100 });
-      }
-    }
+    // Residual accommodates legacy snapshots / manually restored score totals
+    // without double-counting recorded events.
+    post(id, targetCycle[id], (units ?? accounted[id] ?? 0) - (accounted[id] ?? 0));
   }
 
-  for (const k of Object.keys(net)) net[k] = Math.round(net[k] * 100) / 100;
+  // The accumulator is integer satang; public balances remain in baht.
+  for (const k of Object.keys(net)) net[k] /= 100;
   return { net, flows };
 }
 
@@ -164,4 +188,36 @@ export function potMoney(
   moneyRate: number
 ): number {
   return ballValue(ball, mode) * moneyRate;
+}
+/** Split fee in whole satang, crediting the person who actually paid it.
+ * With no confirmed payer the internal game balances remain unchanged. */
+export function tableFeeSettlement(raw: Record<string, number>, players: Player[], fee: number, payerId?: string) {
+  if (!Number.isFinite(fee) || fee < 0 || !Number.isSafeInteger(Math.round(fee * 100))) {
+    throw new Error("Invalid table fee");
+  }
+  const ids = [...new Set(players.map(p => p.id))].sort();
+  const feeSatang = Math.round(fee * 100);
+  const balances = Object.fromEntries(ids.map(id => [id, Math.round((raw[id] ?? 0) * 100)]));
+  const shares: Record<string, number> = {};
+  const payerConfirmed = !!payerId && ids.includes(payerId);
+  if (ids.length) {
+    const each = Math.floor(feeSatang / ids.length);
+    const remainder = feeSatang % ids.length;
+    ids.forEach((id, i) => {
+      const share = each + Number(i < remainder);
+      shares[id] = share / 100;
+      if (payerConfirmed) balances[id] -= share;
+    });
+    if (payerConfirmed && payerId) balances[payerId] += feeSatang;
+  }
+  for (const id of ids) balances[id] /= 100;
+  return { balances, shares, unresolved: feeSatang > 0 && !payerConfirmed };
+}
+
+/** Legacy fees lacking a payer must not be treated as balanced transfers. */
+export function archivedSettlementBalances(game: ArchivedGame): Record<string, number> {
+  if (game.tableFee > 0 && !game.players.some(p => p.id === game.tableFeePayerId)) {
+    return game.rawBalances;
+  }
+  return game.balances;
 }

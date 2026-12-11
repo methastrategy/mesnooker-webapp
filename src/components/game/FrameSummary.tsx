@@ -26,6 +26,8 @@ export function FrameCompleteSummary({
   onViewHistory?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const locale = useGameStore((s) => s.locale);
+  const th = locale === "th";
 
   // Read the live copy from history so edits re-render here.
   const live = useGameStore((s) => s.history.find((g) => g.id === game.id)) ?? game;
@@ -57,16 +59,16 @@ export function FrameCompleteSummary({
       `Frames: ${live.frames} · Rate: ฿${live.moneyRate}/${win}`,
       `Date: ${formatDateTime(live.endedAt)}`,
       `--------------------------------`,
-      `🏆 Final Standings:`,
+      th ? "สรุปยอดได้เสีย (ไม่รวมค่าโต๊ะ)" : "Final Standings (before table fees):",
       ...sorted.map((p, i) => {
         const bal = live.rawBalances?.[p.id] ?? live.balances[p.id] ?? 0;
         return `${i + 1}. ${p.nickname}: ${bal > 0 ? "+" : ""}${formatMoney(bal)}`;
       }),
       `--------------------------------`,
-      `💸 Who Pays Whom:`,
+      th ? "ใครต้องจ่ายให้ใคร:" : "Who Pays Whom:",
       ...(transfers.length > 0
-        ? transfers.map((t) => `• ${t.fromName} pays ${t.toName} ${formatMoney(t.amount)}`)
-        : [`• Table settled evenly — nobody owes.`]),
+        ? transfers.map((t) => `• ${t.fromName} ${th ? "จ่ายให้" : "pays"} ${t.toName} ${formatMoney(t.amount)}`)
+        : [th ? "ยอดสมดุล ไม่ต้องจ่าย" : "Table balanced — nobody owes."]),
     ];
 
     try {
@@ -105,7 +107,7 @@ export function FrameCompleteSummary({
               <Sparkles size={11} className="text-gold" />
             </div>
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
-              Match Concluded & Settled
+              {th ? "จบการแข่งขัน" : "Match Concluded & Settled"}
             </h2>
             <p className="text-xs font-mono text-muted-foreground mt-0.5">
               {live.frames} frame{live.frames > 1 ? "s" : ""} · ฿{live.moneyRate}/{win} · {formatDateTime(live.endedAt)}
@@ -174,7 +176,7 @@ export function FrameCompleteSummary({
       {/* ─── 3. Final Standings Ledger ────────────────────────────────────── */}
       <div className="rounded-[20px] border border-border/80 bg-surface/90 p-4 shadow-sm">
         <h3 className="mb-2.5 text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-          <span>Final Standings</span>
+          <span>{th ? "สรุปยอดได้เสีย" : "Final Standings"}</span>
           <span className="text-[11px] font-mono text-muted-foreground">{sorted.length} players</span>
         </h3>
         <div className="flex flex-col gap-2">
@@ -243,7 +245,7 @@ export function FrameCompleteSummary({
       <div className="rounded-[20px] border border-border/80 bg-surface/90 p-4 shadow-sm">
         <div className="mb-2.5 flex items-center justify-between">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-            Settlement Matrix · Who Pays Whom
+            {th ? "ใครต้องจ่ายให้ใคร" : "Settlement Matrix · Who Pays Whom"}
           </h3>
           <span className="text-[10px] font-mono text-muted-foreground">
             ≤ {live.players.length - 1} transfers
@@ -252,7 +254,7 @@ export function FrameCompleteSummary({
 
         {transfers.length === 0 ? (
           <div className="rounded-[16px] border border-border/70 bg-card/60 p-5 text-center text-xs font-mono text-muted-foreground">
-            Everyone settled evenly — nothing to pay.
+            {th ? "ยอดสมดุล ไม่มีใครต้องจ่าย" : "Everyone settled evenly — nothing to pay."}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -290,7 +292,7 @@ export function FrameCompleteSummary({
         {/* 1-Tap Group Report Share Button */}
         <div className="mt-3 pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <p className="text-[11px] font-mono text-muted-foreground">
-            Optimal path settled from net balances.
+            {th ? "ยอดจากการเล่น ยังไม่รวมค่าโต๊ะและไม่ใช่การยืนยันว่าจ่ายแล้ว" : "Game balances only, before table fees. Cash payment is not yet confirmed."}
           </p>
           <button
             type="button"
@@ -298,7 +300,7 @@ export function FrameCompleteSummary({
             className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 py-1.5 text-xs font-mono font-semibold text-foreground hover:bg-surface hover:border-primary/50 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
           >
             {copied ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
-            <span>{copied ? "Report Copied!" : "Copy Report"}</span>
+            <span>{copied ? (th ? "คัดลอกแล้ว" : "Report Copied!") : (th ? "คัดลอกสรุปยอด" : "Copy Report")}</span>
           </button>
         </div>
       </div>
@@ -311,13 +313,19 @@ export function FrameCompleteSummary({
           onClick={onNewGame}
         >
           <Trophy size={16} />
-          <span>Start New Game</span>
+          <span>{th ? "เริ่มเกมใหม่" : "Start New Game"}</span>
         </Button>
+        <Link
+          href="/settlement"
+          className="inline-flex items-center justify-center min-h-12 px-5 rounded-full border border-primary/40 bg-primary/10 text-primary text-sm font-semibold text-center"
+        >
+          {th ? "รวมค่าโต๊ะ / เคลียร์เงินสด" : "Table fee / cash settlement"}
+        </Link>
         <Link
           href="/history"
           className="inline-flex items-center justify-center h-12 px-6 rounded-full border border-border/80 bg-card hover:bg-surface text-sm font-semibold transition-all text-center"
         >
-          View Full Ledger & History
+          {th ? "ดูประวัติการแข่งขัน" : "View Full Ledger & History"}
         </Link>
       </div>
     </motion.div>

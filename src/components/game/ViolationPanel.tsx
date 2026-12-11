@@ -13,19 +13,26 @@ import type { GameMode } from "@/types";
  */
 export function ViolationPanel({
   mode,
+  foulPenalty,
+  internationalScoring = false,
+  replayActive = false,
   onFoul,
   onMiss,
   onSolve,
   onOpenFoulOptions,
 }: {
   mode: GameMode;
+  foulPenalty?: number;
+  internationalScoring?: boolean;
+  replayActive?: boolean;
   onFoul: () => void;
   onMiss: () => void;
   onSolve: () => void;
   onOpenFoulOptions?: () => void;
 }) {
-  const foulValue = mode === "points" ? "−4" : "−2";
-  const missValue = mode === "points" ? "−2" : "−1";
+  const foulValue = `${internationalScoring ? "+" : "−"}${Math.abs(foulPenalty ?? (mode === "points" ? -4 : -2))}`;
+  const missValue = internationalScoring ? foulValue : mode === "points" ? "−2" : "−1";
+  const solveValue = internationalScoring ? "0" : "+1";
 
   return (
     <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 w-full select-none">
@@ -45,7 +52,7 @@ export function ViolationPanel({
           </div>
           <div className="flex items-center gap-1 leading-none">
             <span className="text-xs sm:text-sm font-black uppercase tracking-wide">Foul</span>
-            <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{foulValue}</span>
+            <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{foulValue}{internationalScoring ? " opp." : ""}</span>
           </div>
         </ActionButton>
 
@@ -68,6 +75,7 @@ export function ViolationPanel({
       {/* 2. Miss — Violation Amber Keycap */}
       <ActionButton
         tone="violation"
+        disabled={replayActive}
         onClick={onMiss}
         aria-label={`Snooker miss ${missValue} (Press M)`}
         className="flex-col gap-0.5 sm:gap-1 px-1 sm:px-3 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-full rounded-2xl bg-violation/15 hover:bg-violation/25 border-violation/40 transition-all cursor-pointer"
@@ -80,15 +88,16 @@ export function ViolationPanel({
         </div>
         <div className="flex items-center gap-1 leading-none">
           <span className="text-xs sm:text-sm font-black uppercase tracking-wide">Miss</span>
-          <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{missValue}</span>
+          <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{missValue}{internationalScoring ? " opp." : ""}</span>
         </div>
       </ActionButton>
 
       {/* 3. Solve — Emerald / Gold Escape Keycap */}
       <ActionButton
         tone="gold"
+        disabled={replayActive}
         onClick={onSolve}
-        aria-label="Solve snooker escape +1 (Press S)"
+        aria-label={`Solve snooker escape ${solveValue} (Press S)`}
         className="flex-col gap-0.5 sm:gap-1 px-1 sm:px-3 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-full rounded-2xl bg-amber-500/20 text-amber-300 border-amber-400/50 hover:bg-amber-500/30 transition-all shadow-xs cursor-pointer"
       >
         <div className="flex items-center gap-1">
@@ -99,7 +108,7 @@ export function ViolationPanel({
         </div>
         <div className="flex items-center gap-1 leading-none">
           <span className="text-xs sm:text-sm font-black uppercase tracking-wide">Solve</span>
-          <span className="font-mono text-[10px] sm:text-xs font-black">+1</span>
+          <span className="font-mono text-[10px] sm:text-xs font-black">{solveValue}</span>
         </div>
       </ActionButton>
     </div>

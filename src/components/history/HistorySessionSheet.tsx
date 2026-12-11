@@ -15,7 +15,7 @@ import {
 import { Sheet, Badge, BallDot } from "@/components/ui";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { formatMoney, formatDateTime, formatTime } from "@/lib/utils";
-import { optimizeTransfers } from "@/lib/money";
+import { optimizeTransfers, archivedSettlementBalances } from "@/lib/money";
 import { BALL_ORDER, BALL_NAME } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import type { ArchivedFrame, ArchivedGame } from "@/types";
@@ -75,7 +75,7 @@ export function HistorySessionSheet({
       {/* who owed whom, settled from the session total */}
       <div className="mb-3 rounded-2xl border border-border/80 bg-surface/85 backdrop-blur-md px-3.5 py-3 shadow-sm">
         <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Settlement</div>
-        {optimizeTransfers(game.balances, game.players).slice(0, 4).map((t, i) => (
+        {optimizeTransfers(archivedSettlementBalances(game), game.players).slice(0, 4).map((t, i) => (
           <span key={i} className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <span className="truncate font-semibold text-foreground/90">{t.fromName}</span>
             <ArrowRight size={11} className="text-gold shrink-0" />
@@ -114,7 +114,7 @@ export function HistorySessionSheet({
       <div className="mt-5 border-t border-border/80 px-1 pt-3">
         <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Session results</div>
         {game.players.map((p) => {
-          const net = game.balances[p.id] ?? 0;
+          const net = archivedSettlementBalances(game)[p.id] ?? 0;
           return (
             <div key={p.id} className="mt-1.5 flex items-center gap-2 rounded-full border border-border/80 bg-surface/85 px-3.5 py-2 shadow-xs">
               {p.avatar ? <AvatarBubble avatar={p.avatar} size={24} /> : <BallDot color={p.color} size={10} />}

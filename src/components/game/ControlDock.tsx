@@ -15,6 +15,9 @@ import type { GameMode } from "@/types";
  */
 export function ControlDock({
   mode,
+  foulPenalty,
+  internationalScoring,
+  replayActive,
   onFoul,
   onMiss,
   onSolve,
@@ -35,6 +38,9 @@ export function ControlDock({
   freeBallActive = false,
 }: {
   mode: GameMode;
+  foulPenalty?: number;
+  internationalScoring?: boolean;
+  replayActive?: boolean;
   onFoul: () => void;
   onMiss: () => void;
   onSolve: () => void;
@@ -59,6 +65,9 @@ export function ControlDock({
       {/* ─── Row 1: The 3 Big Tactical Keycaps (Foul, Miss, Solve) ─── */}
       <ViolationPanel
         mode={mode}
+        foulPenalty={foulPenalty}
+        internationalScoring={internationalScoring}
+        replayActive={replayActive}
         onFoul={onFoul}
         onMiss={onMiss}
         onSolve={onSolve}

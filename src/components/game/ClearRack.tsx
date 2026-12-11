@@ -14,11 +14,13 @@ export function ClearRack({
   nextColour,
   ballValues,
   onPot,
+  onBlackSpecial,
 }: {
   done: Record<BallColor, boolean>;
   nextColour?: BallColor;
   ballValues: Record<BallColor, number>;
   onPot: (ball: BallColor) => void;
+  onBlackSpecial?: () => void;
 }) {
   return (
     <motion.div
@@ -90,6 +92,9 @@ export function ClearRack({
               selected
               onClick={() => onPot(nextColour)}
             />
+            {nextColour === "black" && onBlackSpecial && (
+              <button type="button" onClick={onBlackSpecial} className="min-h-11 rounded-xl border border-gold/50 px-4 text-sm font-bold text-gold" aria-label="Black ball special multiplier">☆ ตัวคูณลูกดำ</button>
+            )}
             <span className="text-xs font-mono font-bold text-gold tracking-wide animate-pulse">
               ● Tap {BALL_NAME[nextColour]} to pot (+{ballValues[nextColour]})
             </span>

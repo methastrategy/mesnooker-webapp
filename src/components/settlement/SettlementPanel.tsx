@@ -2,13 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, CreditCard, Copy, ArrowRight, QrCode } from "lucide-react";
+import { Check, Banknote, Copy, ArrowRight } from "lucide-react";
 import type { Player } from "@/types";
 import { optimizeTransfers, type SettlementInstruction } from "@/lib/money";
 import { Badge, Button } from "@/components/ui";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { formatMoney, formatNumber } from "@/lib/utils";
-import { PromptPayModal } from "./PromptPayModal";
 import { useGameStore } from "@/store/gameStore";
 
 export interface PaymentRecord {
@@ -19,23 +18,20 @@ export interface PaymentRecord {
   status: "paid" | "pending" | "review";
 }
 
-/** Settlement panel: who pays whom (minimal transfers), mark paid, PromptPay QR, running balance */
+/** Settlement panel: who pays whom (minimal transfers), record cash payments, running balance */
 export function SettlementPanel({
   runningBalance,
   players,
   payments,
   onMarkPaid,
   onUndoPayment,
-  onUpdatePromptPay,
 }: {
   runningBalance: Record<string, number>;
   players: Player[];
   payments: PaymentRecord[];
   onMarkPaid?: (id: string) => void;
   onUndoPayment?: (id: string) => void;
-  onUpdatePromptPay?: (playerId: string, promptpayId: string) => void;
 }) {
-  const [activePromptPay, setActivePromptPay] = useState<SettlementInstruction | null>(null);
   const locale = useGameStore((s) => s.locale);
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
 
@@ -53,9 +49,6 @@ export function SettlementPanel({
     (s, t) => s + (paidMap.has(t.fromPlayerId + "->" + t.toPlayerId) ? 0 : t.amount),
     0
   );
-
-  const activeRecipient = activePromptPay ? playerMap.get(activePromptPay.toPlayerId) : null;
-  const activeDebtor = activePromptPay ? playerMap.get(activePromptPay.fromPlayerId) : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,7 +82,7 @@ export function SettlementPanel({
       <div>
         <div className="mb-2.5 flex items-center justify-between">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-            {locale === "th" ? "รายการโอนเงิน" : "Settlement Transfers"}
+            {locale === "th" ? "รายการจ่ายเงินสด" : "Cash settlement · who pays whom"}
           </h3>
           {onMarkPaid && (
             <Badge variant={totalOutstanding > 0 ? "gold" : "success"} className="text-xs font-mono font-bold">
@@ -100,7 +93,7 @@ export function SettlementPanel({
 
         {transfers.length === 0 ? (
           <div className="rounded-[20px] border border-border/80 bg-card/60 p-6 text-center text-sm font-mono text-muted-foreground backdrop-blur-md">
-            {locale === "th" ? "ยอดสมดุล ไม่มีรายการโอน" : "Everything balanced. No outstanding transfers."}
+            {locale === "th" ? "ยอดสมดุล ไม่มีรายการต้องจ่าย" : "Everything balanced. Nothing to pay."}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -114,6 +107,7 @@ export function SettlementPanel({
               return (
                 <motion.div
                   key={key}
+                  data-testid="cash-settlement-row"
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.04 }}
@@ -145,62 +139,33 @@ export function SettlementPanel({
                       {formatMoney(t.amount)}
                     </span>
 
-                    {/* PromptPay QR Button */}
-                    {!paid && onMarkPaid && (
-                      <Button
-                        variant="glass"
-                        size="sm"
-                        className="h-11 min-w-11 rounded-full px-2.5 text-xs text-primary border-primary/30 hover:border-primary/60 hover:bg-primary/10 gap-1 sm:px-3"
-                        onClick={() => setActivePromptPay(t)}
-                        title="สร้าง QR พร้อมเพย์ สแกนจ่าย"
-                      >
-                        <QrCode size={14} className="shrink-0" />
-                        <span className="hidden xs:inline font-mono font-bold">QR</span>
-                      </Button>
-                    )}
-
-                    {onMarkPaid && onUndoPayment && (
+                    {(paid ? onUndoPayment : onMarkPaid) && (
                       <Button
                         variant={paid ? "outline" : "default"}
                         size="sm"
                         className="h-11 rounded-full px-3.5 text-xs font-semibold sm:px-4 sm:text-sm"
-                        onClick={() => (paid ? onUndoPayment(key) : onMarkPaid(key))}
+                        onClick={() => (paid ? onUndoPayment?.(key) : onMarkPaid?.(key))}
                       >
-                        {paid ? <Check size={14} /> : <CreditCard size={14} />}
-                        <span>{paid ? (locale === "th" ? "จ่ายแล้ว" : "Paid") : (locale === "th" ? "จ่าย" : "Pay")}</span>
+                        {paid ? <Check size={14} /> : <Banknote size={14} />}
+                        <span>{paid ? (locale === "th" ? "จ่ายแล้ว" : "Paid") : (locale === "th" ? "บันทึกว่าจ่ายเงินสดแล้ว" : "Mark cash paid")}</span>
                       </Button>
                     )}
                   </div>
                 </motion.div>
               );
             })}
-            {onMarkPaid && <PaymentActions transfers={transfers} />}
+            {onMarkPaid && <PaymentActions transfers={transfers.filter(t => !paidMap.has(t.fromPlayerId + "->" + t.toPlayerId))} />}
           </div>
         )}
       </div>
 
-      {/* PromptPay Modal */}
-      {activePromptPay && activeRecipient && onMarkPaid && (
-        <PromptPayModal
-          isOpen={true}
-          onClose={() => setActivePromptPay(null)}
-          fromPlayer={activeDebtor}
-          toPlayer={activeRecipient}
-          amount={activePromptPay.amount}
-          onMarkPaid={() => {
-            onMarkPaid(`${activePromptPay.fromPlayerId}->${activePromptPay.toPlayerId}`);
-          }}
-          onUpdatePromptPay={onUpdatePromptPay}
-        />
-      )}
     </div>
   );
 }
 
-/** Copy-to-clipboard + PromptPay share helper */
+/** Copy-to-clipboard helper */
 export function PaymentActions({
   transfers,
-  onSelectPromptPay,
 }: {
   transfers: SettlementInstruction[];
   onSelectPromptPay?: (t: SettlementInstruction) => void;
@@ -228,17 +193,6 @@ export function PaymentActions({
               {copied === key ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
               <span>Copy {t.fromName} → {t.toName}</span>
             </Button>
-            {onSelectPromptPay && (
-              <Button
-                variant="glass"
-                size="sm"
-                className="rounded-full h-9 sm:h-10 w-9 sm:w-10 p-0 text-primary border-primary/30 hover:border-primary/60"
-                onClick={() => onSelectPromptPay(t)}
-                title={`PromptPay QR ${t.fromName} → ${t.toName}`}
-              >
-                <QrCode size={14} />
-              </Button>
-            )}
           </div>
         );
       })}
