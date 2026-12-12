@@ -68,6 +68,8 @@ export interface GameEvent {
   /** Optional scoreboard recipient/delta, distinct from signed money units. */
   scoreRecipientId?: string;
   scoreDelta?: number;
+  /** Links a legal snooker escape bonus to a pot on the same shot. */
+  relatedPotId?: string;
   points: number;
   breakValue?: number;
   frameId: string;

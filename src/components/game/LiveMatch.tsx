@@ -13,6 +13,9 @@ import { ActionToast } from "@/components/game/ActionToast";
 import { FoulOptionsSheet } from "@/components/game/FoulOptionsSheet";
 import {
   BALL_NAME,
+  BLACK_MULTIPLIERS,
+  awardsOpponentFoulPoints,
+  isOnlyBlackLeft,
   BALL_ORDER,
   ballValue,
   BreakPhase,
@@ -35,12 +38,11 @@ export function LiveMatch() {
   const running = useRunningBalance();
   const { isActive: wakeLockActive } = useWakeLock(true);
   const session = useGameStore((s) => s.session);
+  const th = useGameStore((s) => s.locale === "th");
   const frames = useGameStore((s) => s.frames);
   const allEvents = useGameStore((s) => s.events);
   const players = useGameStore((s) => s.players);
   const configuredMode = useGameStore((s) => s.mode);
-  const moneyRate = useGameStore(s => s.moneyRate);
-  const moneyPer = useGameStore(s => s.moneyPer);
   const mode = frame?.mode ?? configuredMode;
   const ballCounts = useGameStore((s) => s.ballCounts);
   const shooterIndex = useGameStore((s) => s.shooterIndex);
@@ -68,7 +70,7 @@ export function LiveMatch() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [foulOptionsOpen, setFoulOptionsOpen] = useState(false);
   const [blackSpecialOpen, setBlackSpecialOpen] = useState(false);
-  const [setterOpen, setSetterOpen] = useState(false);
+  const [escape, setEscape] = useState<{ kind: "miss" | "solve"; setterId: string } | null>(null);
   const [toast, setToast] = useState<{ id: number; msg: string; tone: ToastTone } | null>(null);
 
   const shooter = players[shooterIndex];
@@ -77,6 +79,7 @@ export function LiveMatch() {
     ? players.find(p => p.id === frame?.replayOffer?.shooterId) : undefined;
   const targetId = replayActive ? frame?.replayVisit?.requesterId : frame?.targetCycle?.[shooter?.id];
   const internationalScoring = !!frame?.internationalScoring;
+  const awardsOpponent = awardsOpponentFoulPoints(internationalScoring, players.length);
   const targetName = players.find((p) => p.id === targetId)?.nickname;
 
   const events = useMemo(
@@ -93,8 +96,14 @@ export function LiveMatch() {
     ? BALL_ORDER.filter((c) => c !== "red" && ballCounts[c] > 0)
     : legalBalls(phase, ballCounts), [freeBallActive, phase, ballCounts]);
   const foulPenalty = internationalScoring ? -internationalFoulAward(legal.length === 1 ? legal[0] : undefined) : getTableFoulValue(mode, ballCounts, customRules);
-  const liveBalances = frame && !frame.endedAt ? mergeRunning(running, computeFrameMoney({ mode, players, scores: frame.scores, events, targetCycle: frame.targetCycle, moneyPer, moneyRate }).net) : running;
+  const liveBalances = frame && session && !frame.endedAt
+    ? mergeRunning(running, computeFrameMoney({
+      mode, players, scores: frame.scores, events, targetCycle: frame.targetCycle,
+      moneyPer: session.moneyPer, moneyRate: session.moneyRate,
+    }).net)
+    : running;
   const blackSpecialAllowed = mode === "balls" && !freeBallActive && legal.includes("black") && !frame?.endedAt;
+  const canPotBlackAndWhite = blackSpecialAllowed && isOnlyBlackLeft(ballCounts);
   const canStartBreak = phase === BreakPhase.COLOUR;
   const clearingColours = ballCounts.red === 0;
   const clearOrderLocked = clearingColours && phase === BreakPhase.RED_FIRST && !freeBallActive;
@@ -159,7 +168,10 @@ export function LiveMatch() {
   }, [tap, pot, haptics, freeBallActive]);
 
   const scoringAction = useCallback((kind: "foul" | "miss" | "solve", verb: string, value: string, tone: ToastTone) => {
-    if (mode === "balls" && kind === "solve") { if (!replayActive) setSetterOpen(true); return; }
+    if (mode === "balls" && kind !== "foul" && !replayActive) {
+      setEscape({ kind, setterId: previousShooterId && previousShooterId !== shooter?.id ? previousShooterId : "" });
+      return;
+    }
     if (internationalScoring && kind !== "solve" && legal.length > 1) {
       setFoulOptionsOpen(true);
       return;
@@ -178,7 +190,15 @@ export function LiveMatch() {
     const latest = useGameStore.getState().events.filter(e => e.type !== "end_turn").at(-1);
     const effective = latest?.scoreRecipientId ? `+${latest.scoreDelta} → ${latest.targetName}` : latest?.points ?? value;
     setToast({ id: Date.now(), msg: `${verb} ${effective} · → ${next?.nickname ?? "next"}`, tone });
-  }, [tap, applyScoring, haptics, nextShooter, internationalScoring, legal, mode, replayActive]);
+  }, [tap, applyScoring, haptics, nextShooter, internationalScoring, legal, mode, replayActive, previousShooterId, shooter?.id]);
+
+  function recordEscape(kind: "foul" | "miss" | "solve", ball?: BallColor) {
+    if (!escape?.setterId) return;
+    tap(kind === "solve" ? "pot" : "penalty");
+    if (ball) pot(ball, 1, escape.setterId);
+    else applyScoring(kind, escape.setterId);
+    setEscape(null);
+  }
 
   const handleEndFrame = useCallback(() => {
     endFrame();
@@ -191,7 +211,7 @@ export function LiveMatch() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.repeat) return; // Prevent key repeat flooding (BUG-04)
-      if (moreOpen || foulOptionsOpen || settingsOpen || blackSpecialOpen || setterOpen) return; // Ignore hotkeys while modals/sheets are open (BUG-04)
+      if (moreOpen || foulOptionsOpen || settingsOpen || blackSpecialOpen || escape) return;
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       if (e.target instanceof Element && e.target.closest(
         "button, a, input, select, textarea, summary, [role='button'], [contenteditable='true']"
@@ -229,7 +249,7 @@ export function LiveMatch() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, setterOpen, replayActive, foulPenalty]);
+  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, escape, replayActive, foulPenalty]);
 
   if (!frame || !session || !shooter) {
     return (
@@ -331,6 +351,7 @@ export function LiveMatch() {
               mode={mode}
               foulPenalty={foulPenalty}
               internationalScoring={internationalScoring}
+              awardsOpponent={awardsOpponent}
               replayActive={replayActive}
               onFoul={() => scoringAction("foul", "Foul", String(foulPenalty), "danger")}
               onMiss={() => scoringAction("miss", "Snooker miss", mode === "points" ? "-2" : "-1", "danger")}
@@ -367,29 +388,50 @@ export function LiveMatch() {
         </div>
       </div>
 
-      <Sheet open={setterOpen && mode === "balls" && !replayActive} onClose={() => setSetterOpen(false)} title="ใครวางสนุ๊ก?" side="dialog">
-        <p className="mb-3 text-sm text-muted-foreground">แก้สนุ๊กสำเร็จ +1 เม็ดจากคนที่วางสนุ๊กจริง</p>
-        <div className="grid gap-2">
-          {[...players].sort((a,b) => Number(b.id === previousShooterId) - Number(a.id === previousShooterId)).filter(p => p.id !== shooter.id).map(p =>
-            <button key={p.id} type="button" className="min-h-12 rounded-xl border border-primary/30 bg-primary/10 px-3 text-left font-semibold" onClick={() => { tap(); applyScoring("solve", p.id); setSetterOpen(false); }}>{p.nickname}{p.id === previousShooterId ? " · คนแทงก่อนหน้า" : ""}</button>
-          )}
-        </div>
+      <Sheet open={!!escape && mode === "balls" && !replayActive} onClose={() => setEscape(null)} title={th ? "บันทึกช็อตแก้สนุ้ก" : "Record snooker escape"} side="dialog">
+        {escape && <div className="grid gap-3">
+          <label className="grid gap-1 text-sm font-medium">
+            {th ? "คนที่วางสนุ้ก" : "Who laid the snooker?"}
+            <select value={escape.setterId} onChange={event => setEscape({ ...escape, setterId: event.target.value })} className="min-h-11 rounded-lg border border-input bg-card px-3">
+              <option value="">{th ? "เลือกผู้เล่น" : "Choose a player"}</option>
+              {players.filter(player => player.id !== shooter.id).map(player => <option key={player.id} value={player.id}>{player.nickname}</option>)}
+            </select>
+          </label>
+          {escape.kind === "miss" ? <>
+            <button type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-border px-3 text-left disabled:opacity-50" onClick={() => recordEscape("miss")}>
+              {th ? "ไม่โดนลูกและไม่มีฟาวล์อื่น" : "Clean miss"} · −1
+            </button>
+            <button type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-destructive/40 px-3 text-left disabled:opacity-50" onClick={() => recordEscape("foul")}>
+              {th ? "แก้สนุ้กแล้วฟาวล์" : "Escape foul"} · {foulPenalty}
+            </button>
+          </> : <>
+            <button type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-border px-3 text-left disabled:opacity-50" onClick={() => recordEscape("solve")}>
+              {th ? "แก้ได้ ลูกไม่ลง" : "Legal escape without a pot"} · +1
+            </button>
+            <p className="text-sm text-muted-foreground">{th ? "ถ้าลูกลง เลือกลูกเพื่อบันทึกคะแนนและโบนัส +1 ในช็อตเดียว" : "If a ball dropped, choose it to record the pot and the +1 escape bonus in one shot."}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {legal.map(ball => <button key={ball} type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-primary/40 px-3 text-left disabled:opacity-50" onClick={() => recordEscape("solve", ball)}>
+                {th ? "ลง" : "Pot"} {BALL_NAME[ball]} · +{freeBallActive ? 1 : ballValues[ball]} +1
+              </button>)}
+            </div>
+          </>}
+        </div>}
       </Sheet>
       <Sheet open={blackSpecialOpen && blackSpecialAllowed} onClose={() => setBlackSpecialOpen(false)} title="กติกาพิเศษลูกดำ" side="dialog">
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">เลือกตามข้อตกลงก่อนเล่น · คิดคะแนนเพียงรายการเดียว</p>
-          <div>
+          {canPotBlackAndWhite && <div>
             <p className="mb-2 text-sm font-bold">ดำลงและขาวลงตาม</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[2, 3, 4].map(factor => <button type="button" key={factor} className="min-h-14 rounded-xl border border-primary/40 bg-primary/10 font-bold text-primary" onClick={() => { pot("black", factor); setBlackSpecialOpen(false); }}>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {BLACK_MULTIPLIERS.map(factor => <button type="button" key={factor} className="min-h-14 rounded-xl border border-primary/40 bg-primary/10 font-bold text-primary" onClick={() => { pot("black", factor); setBlackSpecialOpen(false); }}>
                 ×{factor} / +{ballValues.black * factor}
               </button>)}
             </div>
-          </div>
+          </div>}
           <div>
             <p className="mb-2 text-sm font-bold">ฟาวล์ลูกดำ</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[2, 3, 4].map(factor => <button type="button" key={factor} className="min-h-14 rounded-xl border border-destructive/40 bg-destructive/10 font-bold text-destructive" onClick={() => { foulWithOptions({ multiplier: factor }); setBlackSpecialOpen(false); }}>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {BLACK_MULTIPLIERS.map(factor => <button type="button" key={factor} className="min-h-14 rounded-xl border border-destructive/40 bg-destructive/10 font-bold text-destructive" onClick={() => { foulWithOptions({ multiplier: factor }); setBlackSpecialOpen(false); }}>
                 ×{factor} / {foulPenalty * factor}
               </button>)}
             </div>
@@ -403,6 +445,7 @@ export function LiveMatch() {
         mode={mode}
         housePenalty={Math.abs(foulPenalty)}
         internationalScoring={internationalScoring}
+        awardsOpponent={awardsOpponent}
         minimumPenalty={Math.abs(foulPenalty)}
         onApplyFoul={(points, playAgainShot) => {
           tap("penalty");

@@ -13,6 +13,7 @@ interface FoulOptionsSheetProps {
   mode: GameMode;
   housePenalty?: number;
   internationalScoring?: boolean;
+  awardsOpponent?: boolean;
   minimumPenalty?: number;
   onApplyFoul: (points: number, playAgain: boolean) => void;
   onActivateFreeBall: () => void;
@@ -24,6 +25,7 @@ export function FoulOptionsSheet({
   mode,
   housePenalty = 2,
   internationalScoring = false,
+  awardsOpponent = false,
   minimumPenalty = 4,
   onApplyFoul,
   onActivateFreeBall,
@@ -139,7 +141,7 @@ export function FoulOptionsSheet({
 
                 <div className="shrink-0 pl-2">
                   <span className="font-mono text-base sm:text-lg font-black text-destructive tabular-nums">
-                    {internationalScoring ? `+${tier.points} → opponent` : tier.display}
+                    {awardsOpponent ? `+${tier.points} → opponent` : tier.display}
                   </span>
                 </div>
               </button>

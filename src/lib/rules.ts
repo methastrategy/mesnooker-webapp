@@ -23,6 +23,12 @@ export const BALLS_RULES: Record<BallColor, number> = {
   black: 2,
 };
 
+export const BLACK_MULTIPLIERS: readonly number[] = [2, 3, 4, 5];
+
+export function awardsOpponentFoulPoints(internationalScoring: boolean | undefined, playerCount: number): boolean {
+  return !!internationalScoring && playerCount === 2;
+}
+
 export const FOUL_VALUES: Record<GameMode, number> = {
   // accumulate penalties as negative numbers
   points: -4,
@@ -275,7 +281,7 @@ export function legalBalls(
 
 /** consecutive pot/hit count for the shooter's current break (resets on foul/miss) */
 export function currentBreakCount(
-  events: Array<{ type: string; playerId?: string; undone?: boolean }>,
+  events: Array<{ type: string; playerId?: string; undone?: boolean; relatedPotId?: string }>,
   shooterId: string
 ): number {
   let count = 0;
@@ -284,7 +290,7 @@ export function currentBreakCount(
     if (e.undone) continue;
     if (e.playerId && e.playerId !== shooterId) break;
     if (e.type === "foul" || e.type === "snooker_miss" || e.type === "end_turn") break;
-    if (e.type === "pot" || e.type === "snooker_hit") count++;
+    if (e.type === "pot" || (e.type === "snooker_hit" && !e.relatedPotId)) count++;
   }
   return count;
 }

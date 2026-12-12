@@ -112,7 +112,7 @@ function LoginForm() {
             ระบบนับแต้มสนุกเกอร์ &amp; เคลียร์เงินอัตโนมัติ
           </p>
           <p className="mt-0.5 text-[10px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
-            Coach Engine &bull; Zero-Sum Settlement &bull; PromptPay
+            Coach Engine &bull; Cash Settlement
           </p>
         </div>
 

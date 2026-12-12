@@ -58,7 +58,7 @@ Gate: backward-compatible data and security regression tests; no unverified clai
 - [ ] Maintain changelog, migration notes and test results. Do not claim passing tests or successful deployment before confirmed.
 
 ## Decision register
-D01: owner confirmed brown/black=2, others=1; ordinary foul -2, final sole black foul -4, clean escape miss -1 even on final black, legal escape +1 from actual setter. International points mode to follow official rules; multiplayer mapping remains open.
+D01: owner confirmed brown/black=2, others=1; ordinary foul -2, final sole black foul -4, clean escape miss -1 even on final black, legal escape +1 from actual setter. Escape penalties also use the actual setter. A legal pot and its escape bonus are recorded together. In points mode with 3–8 players, deduct the foul from the striker against the striker's regular target. The positive black-and-white multiplier is limited to the final black. See the scoring specification for replay and two-player behavior.
 D02: use exact satang ledger; no invented table payer.
 D03: retain framework and working components, iterative redesign, mobile-first.
 D04: isolated branch and draft PR; no main writes or production DB migration until verification.

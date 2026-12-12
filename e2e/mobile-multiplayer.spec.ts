@@ -1,5 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loginAsTestUser } from "./helpers/auth";
+
+async function startThreePlayerHouseMatch(page: Page) {
+  await page.goto("/setup");
+  await page.getByRole("button", { name: /Ball Count Simple/i }).click();
+  await page.getByRole("button", { name: /proceed to players & rate/i }).click();
+  await page.getByLabel("Increase player count").click();
+  await page.getByPlaceholder("Player 1").fill("Metha");
+  await page.getByPlaceholder("Player 2").fill("Ronnie");
+  await page.getByPlaceholder("Player 3").fill("Trump");
+  await page.getByRole("button", { name: /start match session/i }).click();
+}
 
 test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
   test.use({
@@ -124,5 +135,73 @@ test.describe("Mobile Viewport & 4-Player Target Cycle (E2E)", () => {
     await expect(page.getByRole("heading", { name: /frame 1 complete/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /resume frame/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /end session & settle/i })).toBeVisible();
+  });
+
+  test("resumes a replay after reload and settles with the original and replay opponents", async ({ page }) => {
+    await startThreePlayerHouseMatch(page);
+
+    const requestReplay = page.getByRole("button", { name: "ให้ Metha แทงต่อ" });
+    await expect(requestReplay).toHaveCount(0);
+    await page.getByRole("button", { name: /Foul penalty/i }).click();
+    await requestReplay.click();
+    const replayStatus = page.getByText("Metha แทงแทน · ได้เสียกับ Ronnie · จบตาคืน Ronnie");
+    await expect(replayStatus).toBeVisible();
+    await page.getByRole("button", { name: /^Red ball/ }).click();
+    await page.reload();
+    await expect(replayStatus).toBeVisible();
+    await expect(page.getByRole("button", { name: /Snooker miss/i })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Solve snooker escape/i })).toBeDisabled();
+    await page.getByRole("button", { name: /Pass turn to next player/i }).click();
+    await expect(replayStatus).toHaveCount(0);
+    await expect(requestReplay).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Ronnie.*Target:.*Metha/ })).toBeVisible();
+
+    await page.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("button", { name: "End current frame" }).click();
+    await page.getByRole("button", { name: /confirm end frame/i }).click();
+    await page.getByRole("button", { name: /end session & settle/i }).click();
+    await page.getByRole("link", { name: "Table fee / cash settlement" }).click();
+    const rows = page.getByTestId("cash-settlement-row");
+    await expect(rows).toHaveCount(2);
+    for (const payer of ["Metha", "Ronnie"]) {
+      const row = rows.filter({ hasText: payer });
+      await expect(row.getByText("Trump", { exact: true })).toBeVisible();
+      await expect(row.getByText("฿1", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Copy ${payer} → Trump` })).toBeVisible();
+    }
+  });
+
+  test("records escape bonuses and penalties against the selected setter", async ({ page }) => {
+    await startThreePlayerHouseMatch(page);
+    const dialog = page.getByRole("dialog", { name: "Record snooker escape" });
+    const setter = dialog.getByRole("combobox", { name: /Who laid the snooker/ });
+    const miss = page.getByRole("button", { name: /Snooker miss/i });
+    await page.getByRole("button", { name: /Solve snooker escape/i }).click();
+    const pot = dialog.getByRole("button", { name: /Pot Red/i });
+    await expect(pot).toBeDisabled();
+    await setter.selectOption({ label: "Ronnie" });
+    await pot.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Yellow ball/ })).toBeEnabled();
+
+    await miss.click();
+    await setter.selectOption({ label: "Ronnie" });
+    await dialog.getByRole("button", { name: /Clean miss/ }).click();
+    await miss.click();
+    await setter.selectOption({ label: "Trump" });
+    await dialog.getByRole("button", { name: /Escape foul/ }).click();
+    await page.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("button", { name: "End current frame" }).click();
+    await page.getByRole("button", { name: /confirm end frame/i }).click();
+    await page.getByRole("button", { name: /end session & settle/i }).click();
+    await page.getByRole("link", { name: "Table fee / cash settlement" }).click();
+    const rows = page.getByTestId("cash-settlement-row");
+    await expect(rows).toHaveCount(2);
+    for (const recipient of ["Metha", "Trump"]) {
+      const row = rows.filter({ hasText: recipient });
+      await expect(row.getByText("Ronnie", { exact: true })).toBeVisible();
+      await expect(row.getByText("฿1", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Copy Ronnie → ${recipient}` })).toBeVisible();
+    }
   });
 });

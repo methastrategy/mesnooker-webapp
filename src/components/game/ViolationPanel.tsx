@@ -15,6 +15,7 @@ export function ViolationPanel({
   mode,
   foulPenalty,
   internationalScoring = false,
+  awardsOpponent = false,
   replayActive = false,
   onFoul,
   onMiss,
@@ -24,13 +25,14 @@ export function ViolationPanel({
   mode: GameMode;
   foulPenalty?: number;
   internationalScoring?: boolean;
+  awardsOpponent?: boolean;
   replayActive?: boolean;
   onFoul: () => void;
   onMiss: () => void;
   onSolve: () => void;
   onOpenFoulOptions?: () => void;
 }) {
-  const foulValue = `${internationalScoring ? "+" : "−"}${Math.abs(foulPenalty ?? (mode === "points" ? -4 : -2))}`;
+  const foulValue = `${awardsOpponent ? "+" : "−"}${Math.abs(foulPenalty ?? (mode === "points" ? -4 : -2))}`;
   const missValue = internationalScoring ? foulValue : mode === "points" ? "−2" : "−1";
   const solveValue = internationalScoring ? "0" : "+1";
 
@@ -52,7 +54,7 @@ export function ViolationPanel({
           </div>
           <div className="flex items-center gap-1 leading-none">
             <span className="text-xs sm:text-sm font-black uppercase tracking-wide">Foul</span>
-            <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{foulValue}{internationalScoring ? " opp." : ""}</span>
+            <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{foulValue}{awardsOpponent ? " opp." : ""}</span>
           </div>
         </ActionButton>
 
@@ -88,7 +90,7 @@ export function ViolationPanel({
         </div>
         <div className="flex items-center gap-1 leading-none">
           <span className="text-xs sm:text-sm font-black uppercase tracking-wide">Miss</span>
-          <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{missValue}{internationalScoring ? " opp." : ""}</span>
+          <span className="font-mono text-[10px] sm:text-xs font-bold opacity-90">{missValue}{awardsOpponent ? " opp." : ""}</span>
         </div>
       </ActionButton>
 

@@ -11,6 +11,9 @@ import {
   nextFrameOrder,
   DEFAULT_CUSTOM_RULES,
   getTableFoulValue,
+  BLACK_MULTIPLIERS,
+  awardsOpponentFoulPoints,
+  isOnlyBlackLeft,
   getMissValue,
   inferBreakPhase,
   legalBalls,
@@ -41,19 +44,6 @@ import type {
 
 let uid = 0;
 const nid = () => `${Date.now().toString(36)}_${(uid++).toString(36)}`;
-
-/** True when ONLY the black ball remains on the table (no reds, no other colours) */
-function isOnlyBlackLeft(counts: BallCounts): boolean {
-  return (
-    counts.black > 0 &&
-    counts.red === 0 &&
-    counts.yellow === 0 &&
-    counts.green === 0 &&
-    counts.brown === 0 &&
-    counts.blue === 0 &&
-    counts.pink === 0
-  );
-}
 
 export interface PottedEvent extends GameEvent {
   ball: BallColor;
@@ -136,9 +126,9 @@ interface GameStore extends PersistShape {
   setMode: (m: GameMode) => void;
   setMoneyRate: (r: number) => void;
   setMoneyPer: (u: MoneyRateUnit) => void;
-  pot: (ball: BallColor, multiplier?: number) => void;
+  pot: (ball: BallColor, multiplier?: number, snookerSetterId?: string) => void;
   foul: () => void;
-  snookerMiss: () => void;
+  snookerMiss: (setterId?: string) => void;
   snookerHit: () => void;
   /** one composite scoring action (foul/miss/solve) that ALSO auto-advances the
    *  turn, so a single Undo reverts the whole "wrong press" to before it */
@@ -411,7 +401,7 @@ export const useGameStore = create<GameStore>()(
       setMoneyRate: (moneyRate) => set({ moneyRate }),
       setMoneyPer: (moneyPer) => set({ moneyPer }),
 
-      pot: (ball, multiplier = 1) => {
+      pot: (ball, multiplier = 1, snookerSetterId) => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt) return;
@@ -419,7 +409,14 @@ export const useGameStore = create<GameStore>()(
         if (!scorer) return;
         const special = multiplier !== 1;
         if (special && (f.mode !== "balls" || ball !== "black" || st.freeBallActive ||
-            ![2, 3, 4].includes(multiplier) || !legalBalls(inferBreakPhase(st.events.filter(e => e.frameId === f.id), scorer.id), st.ballCounts).includes("black"))) return;
+            !BLACK_MULTIPLIERS.includes(multiplier) || !isOnlyBlackLeft(st.ballCounts))) return;
+        const setter = snookerSetterId ? st.players.find(p => p.id === snookerSetterId && p.id !== scorer.id) : undefined;
+        if (snookerSetterId) {
+          if (!setter || f.mode !== "balls" || f.replayVisit || special) return;
+          const phase = inferBreakPhase(st.events.filter(e => e.frameId === f.id), scorer.id);
+          const allowed = st.freeBallActive ? ball !== "red" && st.ballCounts[ball] > 0 : legalBalls(phase, st.ballCounts).includes(ball);
+          if (!allowed) return;
+        }
         const counts = { ...st.ballCounts };
         // TURN BOUNDARY BEHAVIOUR — a pot is the start of a fresh undoable step.
         pushUndo(st);
@@ -491,6 +488,19 @@ export const useGameStore = create<GameStore>()(
         if (activeBreak >= topBreak && topBreak > 0) {
           f.highestBreakPlayerId = scorer.id;
         }
+        const shotEvents: GameEvent[] = [];
+        if (setter) {
+          const bonus: GameEvent = {
+            id: nid(), ts: evt.ts, playerId: scorer.id, playerName: scorer.nickname,
+            targetId: setter.id, targetName: setter.nickname, type: "snooker_hit",
+            relatedPotId: evt.id, points: 1, frameId: f.id, turnIndex: st.shooterIndex,
+          };
+          shotEvents.push(bonus);
+          f.eventIds.push(bonus.id);
+          f.scores[scorer.id] += bonus.points;
+          f.snookerHits[scorer.id] = (f.snookerHits[scorer.id] ?? 0) + 1;
+        }
+        shotEvents.push(evt);
         f.eventIds.push(evt.id);
 
         // AUTO-END: potting the black ball while it was the only ball left
@@ -499,7 +509,7 @@ export const useGameStore = create<GameStore>()(
         const newCounts = counts;
         if (!isFreeBall && ball === "black" && wasOnlyBlack) {
           // Compute frame money inline (same as endFrame)
-          const allFrameEvents = [...st.events, evt].filter((e) => e.frameId === f.id && !e.undone);
+          const allFrameEvents = [...st.events, ...shotEvents].filter((e) => e.frameId === f.id && !e.undone);
           const money = computeFrameMoney({
             events: allFrameEvents,
             mode: f.mode,
@@ -509,8 +519,8 @@ export const useGameStore = create<GameStore>()(
               st.players.map((p) => [p.id, pottedBallsPerPlayer(allFrameEvents, p.id)])
             ),
             targetCycle: f.targetCycle,
-            moneyPer: st.moneyPer,
-            moneyRate: st.moneyRate,
+            moneyPer: st.session.moneyPer,
+            moneyRate: st.session.moneyRate,
           });
           f.money = money.net;
           f.endedAt = Date.now();
@@ -524,7 +534,7 @@ export const useGameStore = create<GameStore>()(
           set({
             ballCounts: newCounts,
             frames: [...st.frames],
-            events: [...st.events, evt],
+            events: [...st.events, ...shotEvents],
             freeBallActive: false,
             undoStack: st.undoStack,
             redoStack: st.redoStack,
@@ -533,25 +543,10 @@ export const useGameStore = create<GameStore>()(
           return;
         }
 
-        // A special black+white outcome ends the visit, but not the frame unless
-        // it was the final black. The colour is handled only once above.
-        const passEvt: GameEvent | undefined = special ? {
-          id: nid(), ts: Date.now(), playerId: scorer.id, playerName: scorer.nickname,
-          targetId: scoringTarget(f, scorer.id), type: "end_turn", points: 0,
-          frameId: f.id, turnIndex: st.shooterIndex,
-        } : undefined;
-        let shooterIndex = st.shooterIndex;
-        if (passEvt) {
-          f.eventIds.push(passEvt.id);
-          const returnIndex = f.replayVisit ? st.players.findIndex(p => p.id === f.replayVisit?.requesterId) : -1;
-          shooterIndex = returnIndex >= 0 ? returnIndex : (st.shooterIndex + 1) % st.players.length;
-          f.replayVisit = undefined;
-        }
         set({
-          shooterIndex,
           ballCounts: counts,
           frames: [...st.frames],
-          events: passEvt ? [...st.events, evt, passEvt] : [...st.events, evt],
+          events: [...st.events, ...shotEvents],
           freeBallActive: false,
           undoStack: st.undoStack,
           redoStack: st.redoStack,
@@ -579,12 +574,11 @@ export const useGameStore = create<GameStore>()(
         set({ frames: [...st.frames], events: [...st.events, evt] });
       },
 
-      snookerMiss: () => {
+      snookerMiss: (setterId) => {
         const st = get();
         const f = st.frames[st.frames.length - 1];
         if (!f || !st.session || f.endedAt) return;
-        if (f.internationalScoring) return get().applyScoring("miss");
-        if (f.mode === "balls" && f.replayVisit) return get().applyScoring("foul");
+        if (f.internationalScoring || f.mode === "balls") return get().applyScoring("miss", setterId);
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
         const value = getMissValue(f.mode, st.customRules);
@@ -642,10 +636,11 @@ export const useGameStore = create<GameStore>()(
         // The actual setter can differ from the regular target after manual or
         // exceptional turns. Do not silently assume the normal target.
         const previousVisit = [...st.events].reverse().find(e => e.frameId === f.id && !e.undone && e.type === "end_turn");
-        const actualSetter = f.mode === "balls" && kind === "solve"
+        const isHouseEscape = f.mode === "balls" && !f.replayVisit && (kind !== "foul" || setterId !== undefined);
+        const actualSetter = isHouseEscape
           ? st.players.find(p => p.id === (setterId ?? previousVisit?.playerId) && p.id !== scorer.id)
           : undefined;
-        if (f.mode === "balls" && kind === "solve" && !actualSetter) return;
+        if (isHouseEscape && !actualSetter) return;
         pushUndo(st);
         f.replayOffer = undefined;
 
@@ -665,7 +660,7 @@ export const useGameStore = create<GameStore>()(
           points = f.internationalScoring ? 0 : 1;
           f.snookerHits[scorer.id] = (f.snookerHits[scorer.id] ?? 0) + 1;
         }
-        const awardTo = f.internationalScoring && points < 0 ? officialOpponent(st, f, scorer) : undefined;
+        const awardTo = awardsOpponentFoulPoints(f.internationalScoring, n) && points < 0 ? officialOpponent(st, f, scorer) : undefined;
         const scoreId = awardTo?.id ?? scorer.id;
         const scoreDelta = awardTo ? -points : points;
         f.scores[scoreId] = (f.scores[scoreId] ?? 0) + scoreDelta;
@@ -680,9 +675,9 @@ export const useGameStore = create<GameStore>()(
         };
         f.eventIds.push(evt.id);
 
-        // FOUL or MISS on black auto-end: if only black was left, violation ends the frame immediately.
-        // The fouling player opens next frame (they were "on" the black).
-        if ((kind === "foul" || kind === "miss") && isOnlyBlackLeft(st.ballCounts)) {
+        // A foul on the final black ends the frame. An international miss is
+        // a foul, while the house clean-miss exception keeps the frame open.
+        if ((kind === "foul" || (kind === "miss" && f.mode === "points")) && isOnlyBlackLeft(st.ballCounts)) {
           const allFrameEvents = [...st.events, evt].filter((e) => e.frameId === f.id && !e.undone);
           const money = computeFrameMoney({
             events: allFrameEvents,
@@ -693,8 +688,8 @@ export const useGameStore = create<GameStore>()(
               st.players.map((p) => [p.id, pottedBallsPerPlayer(allFrameEvents, p.id)])
             ),
             targetCycle: f.targetCycle,
-            moneyPer: st.moneyPer,
-            moneyRate: st.moneyRate,
+            moneyPer: st.session.moneyPer,
+            moneyRate: st.session.moneyRate,
           });
           f.money = money.net;
           f.endedAt = Date.now();
@@ -789,7 +784,12 @@ export const useGameStore = create<GameStore>()(
       toggleReverse: () => {
         const st = get();
         pushUndo(st);
-        set({ reverse: !st.reverse, undoStack: st.undoStack, redoStack: st.redoStack });
+        const frame = st.frames.at(-1);
+        if (frame) {
+          frame.replayOffer = undefined;
+          frame.replayVisit = undefined;
+        }
+        set({ frames: [...st.frames], reverse: !st.reverse, undoStack: st.undoStack, redoStack: st.redoStack });
       },
       skipPlayer: () => get().endTurn(),
 
@@ -843,8 +843,8 @@ export const useGameStore = create<GameStore>()(
             st.players.map((p) => [p.id, pottedBallsPerPlayer(frameEvents, p.id)])
           ),
           targetCycle: f.targetCycle,
-          moneyPer: st.moneyPer,
-          moneyRate: st.moneyRate,
+          moneyPer: st.session.moneyPer,
+          moneyRate: st.session.moneyRate,
         });
         f.money = money.net;
 
@@ -886,8 +886,8 @@ export const useGameStore = create<GameStore>()(
             st.players.map((p) => [p.id, pottedBallsPerPlayer(frameEvents, p.id)])
           ),
           targetCycle: f.targetCycle,
-          moneyPer: st.moneyPer,
-          moneyRate: st.moneyRate,
+          moneyPer: st.session.moneyPer,
+          moneyRate: st.session.moneyRate,
         });
         f.money = money.net;
         f.endedAt = Date.now();
@@ -940,7 +940,7 @@ export const useGameStore = create<GameStore>()(
         // Fix the designated opener and randomly draw a cycle without repeated directed pairings.
         const openerIdx = st.session.nextFrameFirstShooter ?? 0;
         const rotated = nextFrameOrder(st.players, openerIdx, st.frames.map((f) => f.targetCycle));
-        const frame = makeFrame(rotated, st.mode);
+        const frame = makeFrame(rotated, st.session.mode);
         const session = {
           ...st.session,
           frameIds: [...st.session.frameIds, frame.id],
@@ -1122,7 +1122,7 @@ export const useGameStore = create<GameStore>()(
         if (!f || !st.session || !n || f.endedAt) return;
         const scorer = st.players[st.shooterIndex];
         if (!scorer) return;
-        if (multiplier !== 1 && (f.mode !== "balls" || ![2, 3, 4].includes(multiplier) ||
+        if (multiplier !== 1 && (f.mode !== "balls" || !BLACK_MULTIPLIERS.includes(multiplier) ||
             !legalBalls(inferBreakPhase(st.events.filter(e => e.frameId === f.id), scorer.id), st.ballCounts).includes("black"))) return;
         pushUndo(st);
 
@@ -1131,7 +1131,7 @@ export const useGameStore = create<GameStore>()(
         const penalty = basePoints * multiplier;
         f.replayOffer = undefined;
 
-        const awardTo = f.internationalScoring ? officialOpponent(st, f, scorer) : undefined;
+        const awardTo = awardsOpponentFoulPoints(f.internationalScoring, n) ? officialOpponent(st, f, scorer) : undefined;
         const scoreId = awardTo?.id ?? scorer.id;
         const scoreDelta = awardTo ? -penalty : penalty;
         f.scores[scoreId] = (f.scores[scoreId] ?? 0) + scoreDelta;
@@ -1165,8 +1165,8 @@ export const useGameStore = create<GameStore>()(
               st.players.map((p) => [p.id, pottedBallsPerPlayer(allFrameEvents, p.id)])
             ),
             targetCycle: f.targetCycle,
-            moneyPer: st.moneyPer,
-            moneyRate: st.moneyRate,
+            moneyPer: st.session.moneyPer,
+            moneyRate: st.session.moneyRate,
           });
           f.money = money.net;
           f.endedAt = Date.now();
@@ -1302,8 +1302,8 @@ export const useGameStore = create<GameStore>()(
             st.players.map((p) => [p.id, pottedBallsPerPlayer(frameEvents, p.id)])
           ),
           targetCycle: f.targetCycle,
-          moneyPer: st.moneyPer,
-          moneyRate: st.moneyRate,
+          moneyPer: st.session.moneyPer,
+          moneyRate: st.session.moneyRate,
         });
         f.money = money.net;
         f.endedAt = Date.now();

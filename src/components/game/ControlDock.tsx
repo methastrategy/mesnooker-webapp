@@ -17,6 +17,7 @@ export function ControlDock({
   mode,
   foulPenalty,
   internationalScoring,
+  awardsOpponent,
   replayActive,
   onFoul,
   onMiss,
@@ -40,6 +41,7 @@ export function ControlDock({
   mode: GameMode;
   foulPenalty?: number;
   internationalScoring?: boolean;
+  awardsOpponent?: boolean;
   replayActive?: boolean;
   onFoul: () => void;
   onMiss: () => void;
@@ -67,6 +69,7 @@ export function ControlDock({
         mode={mode}
         foulPenalty={foulPenalty}
         internationalScoring={internationalScoring}
+        awardsOpponent={awardsOpponent}
         replayActive={replayActive}
         onFoul={onFoul}
         onMiss={onMiss}

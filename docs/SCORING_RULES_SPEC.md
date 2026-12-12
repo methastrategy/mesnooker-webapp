@@ -4,17 +4,18 @@ This supersedes the pending default-ball-value question (D01) in the V2 master p
 
 ## 1. International points mode
 Legal pot values: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7.
-Follow official snooker rules for scoring, fouls, free ball and foul-and-a-miss. Fouls award the opponent penalty points, generally the higher applicable value of ball on/ball involved with a minimum of 4 and maximum of 7, subject to specific official foul provisions. Do not subtract a fixed 4 from striker or award an automatic +1 for a legal snooker escape in international mode. A legal escape with no pot does not itself score. Foul-and-a-miss is not a separate flat -2 penalty.
+Use international point values and the applicable foul penalty from 4 to 7. In two-player matches, the opponent gets the penalty points. In three- to eight-player matches, deduct the penalty from the offending striker and post it against that striker's existing target. A legal escape without a pot scores zero. A foul-and-a-miss uses a single foul penalty.
 Source: https://www.worldsnooker.com/rules/fouls-and-penalty-points/
-For multiplayer Thai target-cycle money games using international point values, the mapping of official opponent awards to the existing monetary target cycle must be explicitly defined; the official two-player rules alone do not define that mapping.
+For example, if A targets C, one red followed by a four-point foul gives A −3 points against C. B takes the next turn. At ฿10 per point the net transfer is ฿30 from A to C.
 
 ## 2. Owner's house ball-count mode
 Red, yellow, green, blue, pink = 1; brown and black = 2. Normal foul = -2, except an actual foul when only the final black remains on the table = -4. A foul while black is the ball on but other object balls remain = -2. The clean no-contact snooker escape exception remains -1 even on the final black.
 When a player is snookered:
-- Successfully hits the correct ball legally: +1, collected specifically from the actual player who laid the snooker (normally the previous shooter).
+- Successfully hits the correct ball legally: +1 from the actual setter. If a ball is legally potted on that shot, record the pot against the regular target and the +1 against the setter. Undo both parts together.
 - Misses every object ball, no wrong-colour contact, cue ball not pocketed, no other foul: -1 only.
 - Wrong ball first contact or cue ball pocketed while attempting escape: -2 only, or -4 if only final black remains (not -1 plus a foul).
 - If other fouls occur, treat as normal foul; actual foul on the final sole black uses -4 rather than -2. Clean no-contact escape with no other foul remains -1 even on final black. Do not stack penalties.
+- Charge a clean miss or escape foul to the actual setter. The replay visit rule in section 6 still uses the replay requester and its own foul rules.
 These are house rules, not official WPBSA scoring.
 
 ## 3. Audit findings and implementation requirements
@@ -24,7 +25,7 @@ These are house rules, not official WPBSA scoring.
 - Points mode existing fixed -4 and -2 miss and shared +1 solve behavior need separate international rules path and official penalty recipient.
 - UI: distinguish legal escape +1, clean miss -1, escape foul -2 / final-black foul -4; prevent stacking penalties for one shot. International mode must not expose house-only bonus as official scoring.
 - Verify undo/redo, reverse, skip, manual shooter, frame restart, reload, and historical compatibility.
-- Open questions: recipient of -1/-2 house penalties if setter differs from normal money target; whether legal escape plus pot earns both; how international scoring interacts with multiplayer monetary target cycle. Do not invent answers or change legacy settled history.
+- Preserve settled history when applying the owner-confirmed counterparty rules in sections 1 and 2.
 
 ## Test scenarios
 B01: every ball value; B02: normal foul -2; B03: legal escape +1 with explicit setter; B04: clean no-contact miss -1; B05: wrong ball first -2; B06: in-off -2; B07: wrong contact + in-off one -2; B08: setter differs from fixed target; B09: undo/reload restores exact money and state; B10: actual foul with only final black remaining -4; B11: foul when black is on but other object balls remain -2; B12: clean no-contact escape on final black -1; B13: actual escape foul on final black -4 (apply final-black rule, no stacking).
@@ -38,7 +39,7 @@ P01: legal ball values 1..7; P02: standard foul on red min 4; P03: foul involvin
 - Do not silently combine a positive special pot award and a separate negative foul for the same shot. Record one explicit chosen outcome. A black pot consumes/respot black according to the actual table phase once only, regardless of factor. Cue ball does not count as an object ball.
 - Keep international mode standard by default: black plus cue ball pocketed is a foul, not a +7 pot; any optional house override must be clearly distinguished from official rules. Owner has not explicitly extended these special multipliers to international mode.
 - Record base value, factor, signed amount, outcome, actual ball-state transition and counterparty in the event/ledger; one atomic undo. Verify final-black frame closure and money before enabling.
-- Open detail: whether special black-and-white positive award is available at every black pot or only on final black; keep it explicitly user-selected, never automatic. Recipient mapping of exceptional penalties remains as in section 3 pending confirmation.
+- Offer the positive black-and-white multiplier only when black is the sole remaining object ball. The player explicitly selects the factor. The separately selected black-related foul multiplier follows the table-state penalty above.
 - Tests: normal black pot +2, special black+white ×2/3/4/5, black foul with other balls vs final sole black ×2/3/4/5, no penalty stacking, only one physical ball transition, cancel and undo, money reconciliation, standard-mode isolation, mobile tap isolation.
 
 ## 5. Next-frame order — owner confirmed

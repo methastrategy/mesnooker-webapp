@@ -107,7 +107,7 @@ export function FrameCompleteSummary({
               <Sparkles size={11} className="text-gold" />
             </div>
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
-              {th ? "จบการแข่งขัน" : "Match Concluded & Settled"}
+              {th ? "จบการแข่งขัน" : "Match Concluded"}
             </h2>
             <p className="text-xs font-mono text-muted-foreground mt-0.5">
               {live.frames} frame{live.frames > 1 ? "s" : ""} · ฿{live.moneyRate}/{win} · {formatDateTime(live.endedAt)}
@@ -254,7 +254,7 @@ export function FrameCompleteSummary({
 
         {transfers.length === 0 ? (
           <div className="rounded-[16px] border border-border/70 bg-card/60 p-5 text-center text-xs font-mono text-muted-foreground">
-            {th ? "ยอดสมดุล ไม่มีใครต้องจ่าย" : "Everyone settled evenly — nothing to pay."}
+            {th ? "ยอดสมดุล ไม่มีใครต้องจ่าย" : "Table balanced — nobody owes."}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
