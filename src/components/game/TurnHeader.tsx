@@ -14,6 +14,8 @@ import { t } from "@/lib/i18n";
 export interface TurnHeaderProps {
   shooter: Player;
   targetName?: string;
+  activeTargetId?: string;
+  replayActive?: boolean;
   breakCount: number;
   runningMoney: number;
   isClearing?: boolean;
@@ -44,6 +46,8 @@ export interface TurnHeaderProps {
 export function TurnHeader({
   shooter,
   targetName,
+  activeTargetId,
+  replayActive = false,
   breakCount,
   runningMoney,
   isClearing,
@@ -72,11 +76,11 @@ export function TurnHeader({
   }, [targetCycle, players]);
 
   // Target player (who pays shooter on score)
-  const shooterTargetId = cycle[shooter?.id];
+  const shooterTargetId = activeTargetId ?? cycle[shooter?.id];
   const shooterTarget = players.find((p) => p.id === shooterTargetId);
 
   // Payer player (who shooter pays when that player scores)
-  const shooterPayer = players.find((p) => cycle[p.id] === shooter?.id);
+  const shooterPayer = replayActive ? shooterTarget : players.find((p) => cycle[p.id] === shooter?.id);
 
   // Determine top score for leader badge
   const maxScore = Math.max(0, ...players.map((p) => scores[p.id] ?? 0));

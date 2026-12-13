@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("settles only after session end and retains updated PromptPay", async ({ page }) => {
+test("previews completed frames after reload and enables cash settlement only after session end", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "เปลี่ยนภาษาเป็นอังกฤษ" }).click();
   await page.getByRole("link", { name: "Set up a match" }).click();
@@ -13,23 +13,18 @@ test("settles only after session end and retains updated PromptPay", async ({ pa
   await page.reload();
   await expect(page.getByRole("heading", { name: /frame 1 complete/i })).toBeVisible();
   await page.getByRole("link", { name: "Settlement", exact: true }).click();
-  await expect(page.getByText("Balances so far")).toBeVisible();
-  await expect(page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Balances so far" })).toBeVisible();
+  const row = page.getByTestId("cash-settlement-row");
+  const markPaid = row.getByRole("button", { name: "Mark cash paid", exact: true });
+  await expect(row).toBeVisible();
+  await expect(markPaid).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy settlement summary" })).toHaveCount(0);
   await page.getByRole("link", { name: "Live Match", exact: true }).click();
   await page.getByRole("button", { name: /end session.*settle/i }).click();
-  await page.goto("/settlement");
-  await page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย").click();
-  await page.locator("input[type=tel]").fill("081-234-5678");
-  await page.getByRole("button", { name: /create QR code/i }).click();
-  await expect(page.locator("img[alt='PromptPay QR Code']")).toBeVisible();
-  await page.getByTitle("Edit PromptPay ID").click();
-  await page.locator("input[type=tel]").fill("089-123-4567");
-  await page.getByRole("button", { name: /create QR code/i }).click();
-  await expect(page.getByText("089-123-4567")).toBeVisible();
-  await page.getByRole("button", { name: /confirm payment/i }).click();
+  await page.getByRole("link", { name: "Table fee / cash settlement" }).click();
+  await expect(page.getByRole("heading", { name: "Final balances" })).toBeVisible();
+  await expect(markPaid).toBeEnabled();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Paid", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Paid", exact: true }).click();
-  await page.getByTitle("สร้าง QR พร้อมเพย์ สแกนจ่าย").click();
-  await expect(page.getByText("089-123-4567")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Final balances" })).toBeVisible();
+  await expect(markPaid).toBeEnabled();
 });

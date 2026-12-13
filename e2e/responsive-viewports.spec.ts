@@ -194,7 +194,8 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     expect(mainBox!.width).toBeCloseTo(1280, -1);
   });
 
-  test("Home Stake Calculator & Settlement Button Ergonomics (Pay & Copy >= 36-40px)", async ({ page }) => {
+  test("Home stake and cash settlement controls have usable touch targets", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/");
     await expect(page).toHaveURL("/");
 
@@ -205,7 +206,7 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     expect(chipBox).not.toBeNull();
     expect(chipBox!.height).toBeGreaterThanOrEqual(38);
 
-    // Seed match history with outstanding debt to render SettlementPanel Pay & Copy buttons
+    // Seed a finished match with an outstanding cash transfer.
     await page.addInitScript(() => {
       const state = {
         state: {
@@ -243,8 +244,9 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
     await page.goto("/settlement");
     await expect(page).toHaveURL("/settlement");
 
-    // Pay button touch target check (>= 36px height and width)
-    const payBtn = page.getByRole("button", { name: /^pay$/i });
+    // Cash payment button touch target check (>= 36px height and width)
+    const row = page.getByTestId("cash-settlement-row");
+    const payBtn = row.getByRole("button", { name: "Mark cash paid", exact: true });
     await expect(payBtn).toBeVisible();
     const payBox = await payBtn.boundingBox();
     expect(payBox).not.toBeNull();
@@ -261,6 +263,6 @@ test.describe("UI/UX Multi-Device Viewports & Ergonomics (E2E)", () => {
 
     // Mark paid interactive flow
     await payBtn.click();
-    await expect(page.getByRole("button", { name: /^paid$/i })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Paid", exact: true })).toBeVisible();
   });
 });

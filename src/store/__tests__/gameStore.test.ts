@@ -131,7 +131,7 @@ describe("gameStore - paidTransfers persistence and state", () => {
     expect(useGameStore.getState().paidTransfers).not.toContain(transferKey);
   });
 
-  it("determines frame winner when all players have negative scores (BUG-02 fix)", () => {
+  it("determines official frame winner by awarded penalty points", () => {
     useGameStore.getState().startSession({
       players: [p1, p2],
       mode: "points",
@@ -150,8 +150,8 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().endFrame();
 
     const frame = useGameStore.getState().frames[0];
-    expect(frame.scores[p1.id]).toBe(-4);
-    expect(frame.scores[p2.id]).toBe(-8);
+    expect(frame.scores[p1.id]).toBe(8);
+    expect(frame.scores[p2.id]).toBe(4);
     // p1 has higher score than p2 (-4 > -8) and must be crowned winner!
     expect(frame.winnerId).toBe(p1.id);
   });
@@ -244,13 +244,15 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().foulWithOptions({ points: 6, playAgain: true });
 
     const frame = useGameStore.getState().frames[0];
-    expect(frame.scores[p1.id]).toBe(-6);
+    expect(frame.scores[p1.id]).toBe(0);
+    expect(frame.scores[p2.id]).toBe(6);
     // Play Again was elected: shooterIndex remains 0 (p1 shoots again!)
     expect(useGameStore.getState().shooterIndex).toBe(0);
 
     // Now p1 fouls on black (-7 pts) normally (without Play Again)
     useGameStore.getState().foulWithOptions({ points: 7, playAgain: false });
-    expect(frame.scores[p1.id]).toBe(-13);
+    expect(frame.scores[p1.id]).toBe(0);
+    expect(frame.scores[p2.id]).toBe(13);
     // Turn passes to p2
     expect(useGameStore.getState().shooterIndex).toBe(1);
   });
@@ -383,8 +385,8 @@ describe("gameStore - paidTransfers persistence and state", () => {
 
     const frame = useGameStore.getState().frames[0];
     expect(frame.endedAt).toBeDefined();
-    expect(frame.scores[p1.id]).toBe(8); // 10 - 2 = 8
-    expect(frame.scores[p2.id]).toBe(10);
+    expect(frame.scores[p1.id]).toBe(10);
+    expect(frame.scores[p2.id]).toBe(17);
     expect(frame.winnerId).toBe(p2.id); // p2 wins!
   });
 
@@ -434,5 +436,206 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().updatePlayerPromptPay(p1.id, "081-234-5678");
     const player = useGameStore.getState().players.find((p) => p.id === p1.id);
     expect(player?.promptpayId).toBe("081-234-5678");
+  });
+});
+
+describe("V2 house replay and black penalties", () => {
+  const players: Player[] = [
+    { id: "a", nickname: "A", color: "red" },
+    { id: "b", nickname: "B", color: "yellow" },
+    { id: "c", nickname: "C", color: "green" },
+  ];
+  const start = () => {
+    useGameStore.getState().resetCustomRules();
+    useGameStore.getState().startSession({ players, mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+  };
+  const finalBlack = () => useGameStore.setState({
+    ballCounts: { red: 0, yellow: 0, green: 0, brown: 0, blue: 0, pink: 0, black: 1 },
+  });
+  it("keeps the original foul with C and replay pot/foul with B, then returns B", () => {
+    start();
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    useGameStore.getState().playAgain();
+    expect(useGameStore.getState().shooterIndex).toBe(0);
+    useGameStore.getState().pot("red");
+    useGameStore.getState().pot("yellow");
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    const scores = useGameStore.getState().events.filter(e => e.points !== 0);
+    expect(scores.map(e => [e.points, e.targetId])).toEqual([[-2, "c"], [1, "b"], [1, "b"], [-2, "b"]]);
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -20, b: 0, c: 20 });
+  });
+  it("converts a replay clean miss into normal foul and ignores solve bonus", () => {
+    start();
+    useGameStore.getState().applyScoring("miss", "c");
+    useGameStore.getState().playAgain();
+    useGameStore.getState().applyScoring("solve");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-1);
+    useGameStore.getState().applyScoring("miss");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-3);
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+  });
+  it("returns to B on a legal non-pot and supports undo of replay context", () => {
+    start();
+    useGameStore.getState().applyScoring("foul");
+    useGameStore.getState().playAgain();
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endTurn();
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    useGameStore.getState().undo();
+    expect(useGameStore.getState().frames[0].replayVisit?.requesterId).toBe("b");
+    expect(useGameStore.getState().shooterIndex).toBe(0);
+  });
+  it("charges -4 on the final sole black and keeps the clean miss at -1", () => {
+    start(); finalBlack();
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-4);
+    expect(useGameStore.getState().session?.nextFrameFirstShooter).toBe(0);
+    start(); finalBlack();
+    useGameStore.getState().applyScoring("miss", "c");
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-1);
+    expect(useGameStore.getState().frames[0].endedAt).toBeUndefined();
+  });
+  it.each([2, 3, 4, 5])("applies the ×%i black multiplier once without duplicating ball removal", (factor) => {
+    start(); finalBlack();
+    useGameStore.getState().pot("black", factor);
+    const state = useGameStore.getState();
+    expect(state.frames[0].scores.a).toBe(2 * factor);
+    expect(state.ballCounts.black).toBe(0);
+    expect(state.events.find(e => e.type === "pot")?.multiplier).toBe(factor);
+    expect(state.session?.runningBalance).toEqual({ a: 20 * factor, b: 0, c: -20 * factor });
+    start(); finalBlack();
+    useGameStore.getState().foulWithOptions({ multiplier: factor });
+    expect(useGameStore.getState().frames[0].scores.a).toBe(-4 * factor);
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -40 * factor, b: 0, c: 40 * factor });
+  });
+
+  it("does not allow a positive black-and-white multiplier while other balls remain", () => {
+    start();
+    useGameStore.getState().pot("red");
+    useGameStore.getState().pot("black", 5);
+    expect(useGameStore.getState().frames[0].scores.a).toBe(1);
+    expect(useGameStore.getState().events).toHaveLength(1);
+  });
+
+  it.each([["miss", -1], ["foul", -2]] as const)("charges a house escape %s to the selected setter", (kind, penalty) => {
+    start();
+    useGameStore.getState().applyScoring(kind, "b");
+    expect(useGameStore.getState().events[0].targetId).toBe("b");
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: penalty * 10, b: -penalty * 10, c: 0 });
+  });
+
+  it("records a pot and escape bonus with different counterparties and undoes both together", () => {
+    start();
+    useGameStore.getState().pot("red", 1, "b");
+    const state = useGameStore.getState();
+    const [bonus, pot] = state.events;
+    expect(bonus).toMatchObject({ type: "snooker_hit", points: 1, targetId: "b", relatedPotId: pot.id });
+    expect(pot).toMatchObject({ type: "pot", points: 1, targetId: "c" });
+    expect(state.frames[0].scores.a).toBe(2);
+    expect(state.frames[0].breaks.a).toBe(1);
+    expect(state.ballCounts.red).toBe(5);
+    state.undo();
+    expect(useGameStore.getState().events).toEqual([]);
+    expect(useGameStore.getState().ballCounts.red).toBe(6);
+    useGameStore.getState().redo();
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: 20, b: -10, c: -10 });
+  });
+
+  it("invalidates an unused replay offer when turn order is changed", () => {
+    start();
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().frames[0].replayOffer?.requesterId).toBe("b");
+    useGameStore.getState().toggleReverse();
+    useGameStore.getState().playAgain();
+    expect(useGameStore.getState().shooterIndex).toBe(1);
+    expect(useGameStore.getState().frames[0].replayOffer).toBeUndefined();
+  });
+
+  it("keeps the match rate and mode when defaults are changed during play", () => {
+    start();
+    useGameStore.getState().pot("red");
+    useGameStore.getState().setMoneyRate(50);
+    useGameStore.getState().setMode("points");
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: 10, b: 0, c: -10 });
+    useGameStore.getState().newFrame();
+    expect(useGameStore.getState().frames.at(-1)?.mode).toBe("balls");
+  });
+});
+
+describe("official points scoring", () => {
+  const a: Player = { id: "a", nickname: "A", color: "red" };
+  const b: Player = { id: "b", nickname: "B", color: "yellow" };
+  it("awards the opponent four points, no escape bonus, and reconciles the ledger", () => {
+    const st = useGameStore.getState();
+    st.startSession({ players: [a,b], mode: "points", moneyRate: 10, moneyPer: "point", redCount: 6 });
+    useGameStore.getState().applyScoring("foul");
+    expect(useGameStore.getState().frames[0].scores).toEqual({ a: 0, b: 4 });
+    useGameStore.getState().applyScoring("solve");
+    expect(useGameStore.getState().frames[0].scores).toEqual({ a: 0, b: 4 });
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -40, b: 40 });
+  });
+
+  it.each(["quick", "detailed"])("deducts a %s foul from the striker against the same target with three players", (entry) => {
+    const c: Player = { id: "c", nickname: "C", color: "green" };
+    useGameStore.getState().startSession({ players: [a, b, c], mode: "points", moneyRate: 10, moneyPer: "point", redCount: 6 });
+    useGameStore.getState().pot("red");
+    if (entry === "quick") useGameStore.getState().applyScoring("foul");
+    else useGameStore.getState().foulWithOptions({ points: 4 });
+    const state = useGameStore.getState();
+    expect(state.frames[0].scores).toEqual({ a: -3, b: 0, c: 0 });
+    expect(state.events.find(event => event.type === "foul")).toMatchObject({ targetId: "c", points: -4 });
+    expect(state.shooterIndex).toBe(1);
+    state.endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: -30, b: 0, c: 30 });
+  });
+});
+
+describe("actual snooker setter", () => {
+  it("awards +1 from the explicitly selected setter, not the normal target", () => {
+    const players: Player[] = [
+      { id: "a", nickname: "A", color: "red" },
+      { id: "b", nickname: "B", color: "yellow" },
+      { id: "c", nickname: "C", color: "green" },
+    ];
+    useGameStore.getState().startSession({ players, mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+    useGameStore.getState().applyScoring("solve", "b");
+    const event = useGameStore.getState().events.find(e => e.type === "snooker_hit");
+    expect(event?.targetId).toBe("b");
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ a: 10, b: -10, c: 0 });
+  });
+});
+
+describe("archived settlement integrity", () => {
+  it("rejects invalid and duplicate confirmations and protects confirmed obligations from fee edits", () => {
+    const a: Player = { id: "settle-a", nickname: "A", color: "red" };
+    const b: Player = { id: "settle-b", nickname: "B", color: "yellow" };
+    useGameStore.getState().startSession({ players: [a,b], mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endFrame();
+    const archived = useGameStore.getState().archiveAndReset()!;
+    const game = () => useGameStore.getState().history.find(g => g.id === archived.id)!;
+    const confirm = (amount: number) => useGameStore.getState().confirmArchivedPayment(archived.id, b.id, a.id, amount);
+    confirm(-1000);
+    confirm(500);
+    expect(game().payments ?? []).toHaveLength(0);
+    confirm(1000);
+    confirm(1000);
+    confirm(2000);
+    expect(game().payments).toHaveLength(1);
+    expect(game().payments?.[0].amountSatang).toBe(1000);
+    const fee = game().tableFee;
+    useGameStore.getState().setArchivedTableFee(archived.id, 100, a.id);
+    expect(game().tableFee).toBe(fee);
+    useGameStore.getState().undoArchivedPayment(archived.id, b.id, a.id, 1000);
+    useGameStore.getState().setArchivedTableFee(archived.id, 100, a.id);
+    expect(game().tableFee).toBe(100);
   });
 });

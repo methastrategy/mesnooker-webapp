@@ -62,6 +62,14 @@ export interface GameEvent {
   type: EventType;
   ball?: BallColor;
   isFreeBall?: boolean;
+  /** Explicit house-rule scoring factor; not a physical ball count. */
+  multiplier?: number;
+  basePoints?: number;
+  /** Optional scoreboard recipient/delta, distinct from signed money units. */
+  scoreRecipientId?: string;
+  scoreDelta?: number;
+  /** Links a legal snooker escape bonus to a pot on the same shot. */
+  relatedPotId?: string;
   points: number;
   breakValue?: number;
   frameId: string;
@@ -79,11 +87,19 @@ export interface BallCounts {
   black: number;
 }
 
+export interface ReplayVisit {
+  violationEventId: string;
+  shooterId: string;
+  requesterId: string;
+}
+
 export interface FrameSnapshot {
   id: string;
   startedAt: number;
   endedAt?: number;
   mode: GameMode;
+  /** New points frames use opponent awards; old frames retain historical semantics. */
+  internationalScoring?: boolean;
   /** playerId -> points */
   scores: Record<string, number>;
   /** net money result per player for this frame */
@@ -96,6 +112,9 @@ export interface FrameSnapshot {
   snookerMisses: Record<string, number>;
   snookerHits: Record<string, number>;
   targetCycle: Record<string, string>;
+  /** Offer and active visit are frame-scoped and included in undo/persistence. */
+  replayOffer?: ReplayVisit;
+  replayVisit?: ReplayVisit;
   ballCountsEnd?: BallCounts;
   eventIds: string[];
 }
@@ -141,6 +160,8 @@ export interface ArchivedGame {
   redCount: number;
   /** total table fee split evenly at settlement */
   tableFee: number;
+  /** Player who paid the table in full; absent means reimbursement unresolved. */
+  tableFeePayerId?: string;
   players: Player[];
   /** winnings before any table fee (source for adjusting the fee after the game) */
   rawBalances: Record<string, number>;

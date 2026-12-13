@@ -12,13 +12,13 @@ Built on the classic Thai club rule of **"eat the one you bet on"**: each player
 
 ### Game Modes
 - **Point Count** — official snooker point values (red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7).
-- **Ball Count** — red/colors count as 1, pink & black count as 2 (a faster money-oriented scoring style).
-- **Fouls & snooker** — foul penalties (−4 points, −2 balls), snooker misses (−2) and snooker hits (+1).
+- **Ball Count** — red/colors count as 1, brown & black count as 2 by default (Thai house rule; configurable).
+- **Fouls & snooker** — foul penalties (−4 points, −2 balls), snooker misses (−2 points / −1 ball) and snooker hits (+1).
 
 ### Target-Player Money Engine
 - Each player scores **against their target** (player *i* is paid into by player *i − 1* mod *n*) — matching the "1 scores against 3" Thai convention.
 - **Money per point** or **money per ball** with a configurable `฿` rate.
-- **Minimal-transfer settlement optimizer** — greedy largest-debtor → largest-creditor matching produces at most `(n − 1)` transfers.
+- **Settlement optimizer** — greedy largest-debtor → largest-creditor matching produces at most `(n − 1)` transfers for balanced ledgers (not a proof of the globally fewest transfers).
 - Running balance per player accumulates across frames in a session.
 
 ### Live Scoring
