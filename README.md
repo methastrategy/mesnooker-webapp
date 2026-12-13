@@ -130,7 +130,7 @@ npm run test:e2e:headed # headed Chromium browser playback
 
 ## ☁️ Supabase Setup (Summary)
 
-For **realtime multiplayer**, create a Supabase project and run the SQL in [`SUPABASE_SETUP.md`](./SUPABASE_SETUP.md).
+For **realtime multiplayer**, create a Supabase project and run the SQL in [`SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor** → run the full schema script (tables, RLS, indexes, realtime publication).
@@ -226,7 +226,7 @@ snooker-money-tracker/
 └── .env.local                  # (gitignored)
 ```
 
-See **[`PROJECT_ARCHITECTURE.md`](./PROJECT_ARCHITECTURE.md)** for the full architectural walkthrough and **[`SUPABASE_SETUP.md`](./SUPABASE_SETUP.md)** for the database setup.
+See **[`PROJECT_ARCHITECTURE.md`](docs/PROJECT_ARCHITECTURE.md)** for the full architectural walkthrough and **[`SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md)** for the database setup.
 
 ---
 

@@ -39,3 +39,11 @@ next-env.d.ts
 # local prod secret references
 .env.prod-secrets
 .vscode/
+
+# Local scratch & OS artifacts
+desktop.ini
+.backup-*/
+.freebuff/
+.impeccable/
+playwright-report/
+test-results/
