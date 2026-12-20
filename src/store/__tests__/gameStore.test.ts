@@ -146,13 +146,13 @@ describe("gameStore - paidTransfers persistence and state", () => {
     useGameStore.getState().endTurn(); // p1 passes -> turn advances to p2
     useGameStore.getState().applyScoring("foul"); // p2 fouls (-8) -> turn advances to p1
 
-    // Current scores: p1 = -4, p2 = -8. All scores negative!
+    // Awarded penalty points are 8 for p1 and 4 for p2.
     useGameStore.getState().endFrame();
 
     const frame = useGameStore.getState().frames[0];
     expect(frame.scores[p1.id]).toBe(8);
     expect(frame.scores[p2.id]).toBe(4);
-    // p1 has higher score than p2 (-4 > -8) and must be crowned winner!
+    // p1 wins on awarded points (8 > 4).
     expect(frame.winnerId).toBe(p1.id);
   });
 
