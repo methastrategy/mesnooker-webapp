@@ -26,8 +26,8 @@ import {
 import { useHistory, useGameStore } from "@/store/gameStore";
 import { GlassCard, Stat, Badge, BallDot } from "@/components/ui";
 import { formatMoney } from "@/lib/utils";
+import { aggregateHistoryStats } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
-import type { Player } from "@/types";
 
 const COLORS = {
   primary: "var(--primary)",
@@ -38,96 +38,12 @@ const COLORS = {
   grey: "#8a8f8c",
 };
 
-interface AggRow {
-  player: Player;
-  games: number;
-  net: number;
-  pointsAsWinner: number;
-  wins: number;
-  highestNet: number;
-}
-
 export default function StatsPage() {
   const history = useHistory();
   const locale = useGameStore((s) => s.locale);
 
   const { rows, sorted, netData, trendData, topWins, bestSingleNet, totalPoints, totalPlayers } =
-    useMemo(() => {
-      // Player roster: union of archived players, meta from newest appearance.
-      const meta = new Map<string, Player>();
-      for (const g of history) {
-        for (const p of g.players) if (!meta.has(p.id)) meta.set(p.id, p);
-      }
-
-      const played = new Map<string, number>();
-      const net = new Map<string, number>();
-      const pointsAsWinner = new Map<string, number>();
-      const wins = new Map<string, number>();
-      const highestNet = new Map<string, number>();
-
-      let bestSingleNet = 0;
-      let totalPoints = 0;
-
-      for (const g of history) {
-        // Net per player for this game.
-        for (const [id, bal] of Object.entries(g.balances)) {
-          net.set(id, (net.get(id) ?? 0) + bal);
-          played.set(id, (played.get(id) ?? 0) + 1);
-          highestNet.set(id, Math.max(highestNet.get(id) ?? 0, bal));
-          bestSingleNet = Math.max(bestSingleNet, bal);
-        }
-        // Winner gets the game's total points credited.
-        let winnerId: string | null = null;
-        let top = -Infinity;
-        for (const [id, bal] of Object.entries(g.balances)) {
-          if (bal > top) {
-            top = bal;
-            winnerId = id;
-          }
-        }
-        if (winnerId) {
-          wins.set(winnerId, (wins.get(winnerId) ?? 0) + 1);
-          pointsAsWinner.set(winnerId, (pointsAsWinner.get(winnerId) ?? 0) + g.totalPoints);
-          totalPoints += g.totalPoints;
-        }
-      }
-
-      const rows: AggRow[] = [...meta.values()].map((player) => {
-        const id = player.id;
-        return {
-          player,
-          games: played.get(id) ?? 0,
-          net: Math.round((net.get(id) ?? 0) * 100) / 100,
-          pointsAsWinner: pointsAsWinner.get(id) ?? 0,
-          wins: wins.get(id) ?? 0,
-          highestNet: highestNet.get(id) ?? 0,
-        };
-      });
-
-      const sorted = [...rows].sort((a, b) => b.net - a.net);
-
-      const topWins = Math.max(0, ...rows.map((r) => r.wins));
-
-      const netData = sorted
-        .filter((r) => r.games > 0 && r.net !== 0)
-        .map((r) => ({ name: r.player.nickname, net: r.net }));
-
-      // Cumulative net per player over game index (newest-first history reversed to chronological).
-      const running = new Map<string, number>();
-      const trendData: Array<{ game: number; [id: string]: number }> = [];
-      [...history].reverse().forEach((g, i) => {
-        for (const [id, bal] of Object.entries(g.balances)) {
-          running.set(id, Math.round(((running.get(id) ?? 0) + bal) * 100) / 100);
-        }
-        const point: { game: number; [id: string]: number } = { game: i + 1 };
-        for (const [id, v] of running) point[id] = v;
-        trendData.push(point);
-      });
-
-      const totalPlayers = meta.size;
-
-      return { rows, sorted, netData, trendData, topWins, bestSingleNet, totalPoints, totalPlayers };
-    }, [history]);
+    useMemo(() => aggregateHistoryStats(history), [history]);
 
   const trendLines = (sorted.length > 0 ? sorted : []).slice(0, 5);
 
@@ -141,9 +57,7 @@ export default function StatsPage() {
       label: "Big single-game net",
       earned: bestSingleNet >= 200,
     });
-    const balanced =
-      rows.filter((r) => r.games >= 2 && Math.abs(r.net) < (rows[0]?.net ?? 0) * 0.1).length >= 0 &&
-      rows.some((r) => r.games >= 2 && Math.abs(r.net) < 50);
+    const balanced = rows.some((r) => r.games >= 2 && Math.abs(r.net) < 50);
     list.push({ icon: Coins, label: "Balanced player (near +0)", earned: balanced });
     return list;
   }, [history, topWins, rows, bestSingleNet]);
@@ -186,7 +100,7 @@ export default function StatsPage() {
               <Stat label={t("stats.pointsWon", locale)} value={totalPoints} variant="accent" />
             </GlassCard>
             <GlassCard className="p-4">
-              <Stat label={t("stats.bestNet", locale)} value={bestSingleNet} variant="money" />
+              <Stat label={t("stats.bestNet", locale)} value={bestSingleNet} prefix="฿" variant="money" />
             </GlassCard>
           </div>
 
@@ -197,7 +111,7 @@ export default function StatsPage() {
             </h3>
             <div className="flex flex-col gap-2">
               {sorted.map((r, i) => (
-                <div key={r.player.id} className="flex items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2">
+                <div key={r.key} className="flex items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-2">
                   <span className={`w-6 text-center font-bold ${i === 0 ? "text-gold" : "text-muted-foreground"}`}>
                     {i + 1}
                   </span>
@@ -247,7 +161,7 @@ export default function StatsPage() {
           {trendData.length > 1 && trendLines.length > 0 && (
             <GlassCard className="p-5">
               <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                {t("stats.netChart", locale)}
+                {locale === "th" ? "แนวโน้มยอดสะสมรายแมตช์" : "Cumulative Balance Trend"}
               </h3>
               <p className="mb-3 text-xs text-muted-foreground">
                 Cumulative running net per player (top {trendLines.length} by balance)
@@ -263,9 +177,9 @@ export default function StatsPage() {
                     />
                     {trendLines.map((r, i) => (
                       <Line
-                        key={r.player.id}
+                        key={r.key}
                         type="monotone"
-                        dataKey={r.player.id}
+                        dataKey={r.key}
                         name={r.player.nickname}
                         stroke={[COLORS.primary, COLORS.gold, COLORS.blue, COLORS.pink, COLORS.red][i % 5]}
                         strokeWidth={2}

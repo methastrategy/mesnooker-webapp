@@ -18,7 +18,9 @@ interface MoreActionsSheetProps {
   onConcede?: () => void;
   onOpenFoulOptions?: () => void;
   onPlayAgain?: () => void;
+  canPlayAgain?: boolean;
   onToggleFreeBall?: () => void;
+  canToggleFreeBall?: boolean;
   freeBallActive?: boolean;
 }
 
@@ -34,7 +36,9 @@ export function MoreActionsSheet({
   onConcede,
   onOpenFoulOptions,
   onPlayAgain,
+  canPlayAgain = false,
   onToggleFreeBall,
+  canToggleFreeBall = true,
   freeBallActive = false,
 }: MoreActionsSheetProps) {
   const [confirmAction, setConfirmAction] = useState<"endFrame" | "rerack" | "concede" | null>(null);
@@ -167,8 +171,9 @@ export function MoreActionsSheet({
             {/* Free Ball Toggle */}
             <button
               type="button"
+              disabled={!canToggleFreeBall && !freeBallActive}
               onClick={onToggleFreeBall}
-              className={`flex min-w-0 flex-wrap items-center justify-between gap-1 p-2 sm:p-3 rounded-2xl border text-left transition-colors cursor-pointer shadow-xs ${
+              className={`flex min-w-0 flex-wrap items-center justify-between gap-1 p-2 sm:p-3 rounded-2xl border text-left transition-colors cursor-pointer shadow-xs disabled:opacity-40 disabled:pointer-events-none ${
                 freeBallActive
                   ? "border-amber-400 bg-amber-500/20 text-amber-200"
                   : "border-border/80 bg-surface/75 hover:bg-surface text-foreground"
@@ -179,7 +184,11 @@ export function MoreActionsSheet({
                 <div className="flex flex-col">
                   <span className="text-xs sm:text-sm font-bold">ฟรีบอล (Free Ball)</span>
                   <span className="text-[10px] text-muted-foreground">
-                    {freeBallActive ? "เปิดใช้งานอยู่ · ตบสีใดก็ได้ = +1" : "ถูกสนุ๊กเกอร์หลังฟาวล์"}
+                    {!canToggleFreeBall && !freeBallActive
+                      ? "ไม่รองรับระหว่างแทงแทน"
+                      : freeBallActive
+                        ? "เปิดใช้งานอยู่ · ตบสีใดก็ได้ = +1"
+                        : "ถูกสนุ๊กเกอร์หลังฟาวล์"}
                   </span>
                 </div>
               </div>
@@ -193,16 +202,20 @@ export function MoreActionsSheet({
             {/* Play Again */}
             <button
               type="button"
+              disabled={!canPlayAgain}
               onClick={() => {
+                if (!canPlayAgain) return;
                 onPlayAgain?.();
                 onClose();
               }}
-              className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-2xl border border-border/80 bg-surface/75 hover:bg-surface text-foreground text-left transition-colors cursor-pointer shadow-xs"
+              className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-2xl border border-border/80 bg-surface/75 hover:bg-surface active:brightness-95 focus-visible:outline-2 focus-visible:outline-ring text-foreground text-left transition-colors cursor-pointer shadow-xs disabled:opacity-40 disabled:pointer-events-none"
             >
               <RotateCw size={18} className="text-muted-foreground shrink-0" />
               <div className="flex flex-col">
                 <span className="text-xs sm:text-sm font-bold">ให้แทงซ้ำ (Play Again)</span>
-                <span className="text-[10px] text-muted-foreground">ให้คนทำฟาวล์แทงต่อจุดเดิม</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {canPlayAgain ? "ให้คนทำฟาวล์แทงต่อจุดเดิม" : "ใช้ได้ทันทีหลังคู่แข่งทำฟาวล์/หลุดสนุ้ก"}
+                </span>
               </div>
             </button>
           </div>

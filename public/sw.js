@@ -1,5 +1,5 @@
 /* meSnooker PWA cache: public pages and static assets only. */
-const CACHE = "mesnooker-cache-v2";
+const CACHE = "mesnooker-cache-v3";
 const PUBLIC_PAGES = new Set([
   "/", "/match", "/setup", "/settlement", "/history", "/stats", "/player", "/settings", "/about",
 ]);

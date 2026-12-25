@@ -23,6 +23,7 @@ import {
   inferBreakPhase,
   legalBalls,
   getTableFoulValue,
+  getMissValue,
   internationalFoulAward,
 } from "@/lib/rules";
 import type { BallColor, Player } from "@/types";
@@ -96,6 +97,8 @@ export function LiveMatch() {
     ? BALL_ORDER.filter((c) => c !== "red" && ballCounts[c] > 0)
     : legalBalls(phase, ballCounts), [freeBallActive, phase, ballCounts]);
   const foulPenalty = internationalScoring ? -internationalFoulAward(legal.length === 1 ? legal[0] : undefined) : getTableFoulValue(mode, ballCounts, customRules);
+  const missPenalty = internationalScoring ? foulPenalty : getMissValue(mode, customRules);
+  const canToggleFreeBall = !(mode === "balls" && replayActive);
   const liveBalances = frame && session && !frame.endedAt
     ? mergeRunning(running, computeFrameMoney({
       mode, players, scores: frame.scores, events, targetCycle: frame.targetCycle,
@@ -236,7 +239,7 @@ export function LiveMatch() {
         scoringAction("foul", "Foul", String(foulPenalty), "danger");
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
-        if (!replayActive) scoringAction("miss", "Snooker miss", mode === "points" ? "-2" : "-1", "danger");
+        if (!replayActive) scoringAction("miss", "Snooker miss", String(missPenalty), "danger");
       } else if (e.key === "s" || e.key === "S") {
         e.preventDefault();
         if (!replayActive) scoringAction("solve", "Solve", "+1", "success");
@@ -249,7 +252,7 @@ export function LiveMatch() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, escape, replayActive, foulPenalty]);
+  }, [canUndo, endTurn, undo, mode, legal, nextShooter, onPot, scoringAction, tap, moreOpen, foulOptionsOpen, settingsOpen, blackSpecialOpen, escape, replayActive, foulPenalty, missPenalty]);
 
   if (!frame || !session || !shooter) {
     return (
@@ -350,11 +353,14 @@ export function LiveMatch() {
             <ControlDock
               mode={mode}
               foulPenalty={foulPenalty}
+              missPenalty={missPenalty}
               internationalScoring={internationalScoring}
               awardsOpponent={awardsOpponent}
               replayActive={replayActive}
+              canPlayAgain={!!replayCandidate}
+              canToggleFreeBall={canToggleFreeBall}
               onFoul={() => scoringAction("foul", "Foul", String(foulPenalty), "danger")}
-              onMiss={() => scoringAction("miss", "Snooker miss", mode === "points" ? "-2" : "-1", "danger")}
+              onMiss={() => scoringAction("miss", "Snooker miss", String(missPenalty), "danger")}
               onSolve={() => scoringAction("solve", "Solve", "+1", "success")}
               onEndTurn={() => { tap(); endTurn(); setToast({ id: Date.now(), msg: `→ ${nextShooter()?.nickname ?? "next"}`, tone: "info" }); }}
               moreOpen={moreOpen}
@@ -372,11 +378,13 @@ export function LiveMatch() {
               onConcede={() => concede()}
               onOpenFoulOptions={() => setFoulOptionsOpen(true)}
               onPlayAgain={() => {
+                if (!replayCandidate) return;
                 playAgain();
-                setToast({ id: Date.now(), msg: "🔁 ให้แทงซ้ำ (Play Again)", tone: "info" });
+                setToast({ id: Date.now(), msg: `🔁 ให้ ${replayCandidate.nickname} แทงซ้ำ (Play Again)`, tone: "info" });
               }}
               onToggleFreeBall={() => {
                 const nextVal = !freeBallActive;
+                if (nextVal && !canToggleFreeBall) return;
                 setFreeBall(nextVal);
                 if (nextVal) {
                   setToast({ id: Date.now(), msg: "⭐ เปิดใช้งานฟรีบอล (Free Ball Active)", tone: "success" });
@@ -399,7 +407,7 @@ export function LiveMatch() {
           </label>
           {escape.kind === "miss" ? <>
             <button type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-border px-3 text-left disabled:opacity-50" onClick={() => recordEscape("miss")}>
-              {th ? "ไม่โดนลูกและไม่มีฟาวล์อื่น" : "Clean miss"} · −1
+              {th ? "ไม่โดนลูกและไม่มีฟาวล์อื่น" : "Clean miss"} · {missPenalty}
             </button>
             <button type="button" disabled={!escape.setterId} className="min-h-11 rounded-lg border border-destructive/40 px-3 text-left disabled:opacity-50" onClick={() => recordEscape("foul")}>
               {th ? "แก้สนุ้กแล้วฟาวล์" : "Escape foul"} · {foulPenalty}
@@ -453,9 +461,13 @@ export function LiveMatch() {
           const freshFrames = useGameStore.getState().frames;
           const freshFrame = freshFrames[freshFrames.length - 1];
           if (freshFrame?.endedAt) return;
+          const latest = useGameStore.getState().events.filter(e => e.type !== "end_turn").at(-1);
+          const penaltyText = latest?.scoreRecipientId
+            ? `Foul +${latest.scoreDelta} → ${latest.targetName}`
+            : `Foul -${points}`;
           setToast({
             id: Date.now(),
-            msg: `Foul -${points}${playAgainShot ? " · ให้คนเดิมแทงซ้ำ" : ` · → ${nextShooter()?.nickname ?? "next"}`}`,
+            msg: `${penaltyText}${playAgainShot ? " · ให้คนเดิมแทงซ้ำ" : ` · → ${nextShooter()?.nickname ?? "next"}`}`,
             tone: "danger",
           });
         }}

@@ -191,7 +191,7 @@
   --color-surface: #140d20;
   --color-card: rgba(20, 13, 32, 0.74);
   --color-card-solid: #140d20;
-  --color-primary: #a855f7;          /* violet */
+  --color-primary: #7c3aed;          /* violet — 5.7:1 WCAG AA with white text */
   --color-secondary: #6b21a8;
   --color-gold: #f59e0b;
   --color-danger: #ef4444;
@@ -200,11 +200,11 @@
   --background: #09060d;
   --foreground: #f6f1fb;
   --card: #140d20;
-  --primary: #a855f7;
+  --primary: #7c3aed;
   --primary-foreground: #ffffff;
   --accent-on-primary: #ffffff;
   --muted-foreground: #9a8fa8;
-  --ring: #a855f7;
+  --ring: #7c3aed;
   --gold: #f59e0b;
 }
 

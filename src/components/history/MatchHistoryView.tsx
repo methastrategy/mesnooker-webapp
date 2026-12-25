@@ -18,6 +18,7 @@ import { HistorySessionSheet } from "@/components/history/HistorySessionSheet";
 import { AvatarBubble } from "@/components/game/AvatarPicker";
 import { formatMoney, formatDateTime } from "@/lib/utils";
 import { optimizeTransfers, archivedSettlementBalances } from "@/lib/money";
+import { gameHasPlayerKey, uniqueHistoryPlayers } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import type { ArchivedGame, GameMode } from "@/types";
 
@@ -31,22 +32,14 @@ export function MatchHistoryView() {
   const [query, setQuery] = useState<string>("");
   const [selected, setSelected] = useState<ArchivedGame | null>(null);
 
-  // Union of all players who ever appeared in an archived game
-  const allPlayers = useMemo(() => {
-    const map = new Map<string, ArchivedGame["players"][number]>();
-    for (const g of history) {
-      for (const p of g.players) {
-        if (!map.has(p.id)) map.set(p.id, p);
-      }
-    }
-    return [...map.values()];
-  }, [history]);
+  // Union of all players who ever appeared in an archived game (deduplicated by normalized nickname)
+  const allPlayers = useMemo(() => uniqueHistoryPlayers(history), [history]);
 
   const hasActiveFilters = playerId !== "all" || mode !== "all" || date !== "" || query.trim() !== "";
 
   const filtered = useMemo(() => {
     return history.filter((g: ArchivedGame) => {
-      if (playerId !== "all" && !(playerId in g.balances)) return false;
+      if (playerId !== "all" && !gameHasPlayerKey(g, playerId)) return false;
       if (mode !== "all" && g.mode !== mode) return false;
       if (date) {
         const d = new Date(g.endedAt);
@@ -101,8 +94,8 @@ export function MatchHistoryView() {
               className="min-h-11 w-full cursor-pointer bg-transparent text-sm text-foreground"
             >
               <option value="all" className="bg-card text-foreground">{t("history.filter.allPlayers", locale)}</option>
-              {allPlayers.map((p) => (
-                <option key={p.id} value={p.id} className="bg-card text-foreground">
+              {allPlayers.map(({ key, player: p }) => (
+                <option key={key} value={key} className="bg-card text-foreground">
                   {p.nickname}
                 </option>
               ))}
@@ -246,28 +239,31 @@ export function MatchHistoryView() {
 
                   {/* Player Net Balances */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {g.players.map((p) => {
-                      const net = g.balances[p.id] ?? 0;
-                      return (
-                        <div
-                          key={p.id}
-                          className="flex items-center justify-between rounded-[14px] bg-surface/90 border border-border/70 px-3 py-2 shadow-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <AvatarBubble avatar={p.avatar} size={22} />
-                            <span className="text-xs font-semibold text-foreground truncate">{p.nickname}</span>
-                          </div>
-                          <span
-                            className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
-                              net > 0 ? "text-primary" : net < 0 ? "text-destructive" : "text-muted-foreground"
-                            }`}
+                    {(() => {
+                      const settled = archivedSettlementBalances(g);
+                      return g.players.map((p) => {
+                        const net = settled[p.id] ?? 0;
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between rounded-[14px] bg-surface/90 border border-border/70 px-3 py-2 shadow-xs"
                           >
-                            {net > 0 ? "+" : ""}
-                            {formatMoney(net)}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <AvatarBubble avatar={p.avatar} size={22} />
+                              <span className="text-xs font-semibold text-foreground truncate">{p.nickname}</span>
+                            </div>
+                            <span
+                              className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                                net > 0 ? "text-primary" : net < 0 ? "text-destructive" : "text-muted-foreground"
+                              }`}
+                            >
+                              {net > 0 ? "+" : ""}
+                              {formatMoney(net)}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
 
 

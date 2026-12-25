@@ -167,16 +167,25 @@ export function FramePauseSummary({
                 {frame.scores[frameWinner.id] ?? 0}
               </span>
             </div>
-            {(frame.money?.[frameWinner.id] ?? 0) !== 0 && (
-              <div className="pl-2 border-l border-gold/30">
-                <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground block">
-                  Net Frame
-                </span>
-                <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-primary leading-tight">
-                  +฿{frame.money?.[frameWinner.id]}
-                </span>
-              </div>
-            )}
+            {(frame.money?.[frameWinner.id] ?? 0) !== 0 && (() => {
+              const winnerMoney = frame.money?.[frameWinner.id] ?? 0;
+              return (
+                <div className="pl-2 border-l border-gold/30">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground block">
+                    Net Frame
+                  </span>
+                  <span
+                    className={cn(
+                      "text-base sm:text-lg font-bold font-mono tabular-nums leading-tight",
+                      winnerMoney > 0 ? "text-primary" : "text-destructive"
+                    )}
+                  >
+                    {winnerMoney > 0 ? "+" : ""}
+                    {formatMoney(winnerMoney)}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         </motion.div>
       ) : isTie ? (
@@ -278,9 +287,9 @@ export function FramePauseSummary({
                 type="button"
                 onClick={() => handleSelectOpener(idx)}
                 className={cn(
-                  "flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer shadow-xs",
+                  "flex min-h-11 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors active:brightness-95 focus-visible:outline-2 focus-visible:outline-ring cursor-pointer shadow-xs",
                   isSelected
-                    ? "bg-primary text-primary-foreground font-bold shadow-md shadow-primary/25 ring-2 ring-primary/40 scale-102"
+                    ? "bg-primary text-primary-foreground font-bold shadow-md shadow-primary/25 ring-2 ring-primary/40"
                     : "bg-card/80 border border-border text-foreground/80 hover:bg-card hover:border-primary/40"
                 )}
               >

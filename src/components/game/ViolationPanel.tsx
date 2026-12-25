@@ -14,6 +14,7 @@ import type { GameMode } from "@/types";
 export function ViolationPanel({
   mode,
   foulPenalty,
+  missPenalty,
   internationalScoring = false,
   awardsOpponent = false,
   replayActive = false,
@@ -24,6 +25,7 @@ export function ViolationPanel({
 }: {
   mode: GameMode;
   foulPenalty?: number;
+  missPenalty?: number;
   internationalScoring?: boolean;
   awardsOpponent?: boolean;
   replayActive?: boolean;
@@ -33,18 +35,20 @@ export function ViolationPanel({
   onOpenFoulOptions?: () => void;
 }) {
   const foulValue = `${awardsOpponent ? "+" : "−"}${Math.abs(foulPenalty ?? (mode === "points" ? -4 : -2))}`;
-  const missValue = internationalScoring ? foulValue : mode === "points" ? "−2" : "−1";
+  const missValue = internationalScoring
+    ? foulValue
+    : `−${Math.abs(missPenalty ?? (mode === "points" ? -2 : -1))}`;
   const solveValue = internationalScoring ? "0" : "+1";
 
   return (
     <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 w-full select-none">
-      {/* 1. Foul — Danger Red Keycap with Quick Tap & Option Trigger */}
-      <div className="relative w-full">
+      {/* 1. Foul — Split non-overlapping 1-tap Foul keycap + dedicated 44px Options button */}
+      <div className="flex w-full items-stretch gap-1">
         <ActionButton
           tone="danger"
           onClick={onFoul}
           aria-label={`Foul penalty ${foulValue} (Press F)`}
-          className="flex-col gap-0.5 sm:gap-1 px-1 sm:px-3 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-full rounded-2xl bg-destructive/15 hover:bg-destructive/25 border-destructive/40 transition-all cursor-pointer"
+          className="flex-1 min-w-0 flex-col gap-0.5 sm:gap-1 px-1 sm:px-2.5 py-1.5 h-13 min-[380px]:h-14 sm:h-14 md:h-16 rounded-2xl bg-destructive/15 hover:bg-destructive/25 border-destructive/40 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-1">
             <AlertTriangle size={16} className="text-destructive shrink-0" />
@@ -61,15 +65,12 @@ export function ViolationPanel({
         {onOpenFoulOptions && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenFoulOptions();
-            }}
+            onClick={onOpenFoulOptions}
             title="Foul options & Play Again"
             aria-label="Foul options & Play Again"
-            className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 p-1 rounded-lg bg-black/50 hover:bg-black/80 border border-white/15 text-destructive hover:text-white transition-all z-10 cursor-pointer"
+            className="flex h-13 min-[380px]:h-14 sm:h-14 md:h-16 w-11 shrink-0 items-center justify-center rounded-2xl border border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/25 hover:text-foreground active:brightness-90 focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer"
           >
-            <SlidersHorizontal size={12} />
+            <SlidersHorizontal size={16} />
           </button>
         )}
       </div>

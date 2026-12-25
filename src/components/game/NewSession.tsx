@@ -50,9 +50,11 @@ export function NewSession({
   initialPlayers?: Player[];
 }) {
   const locale = useGameStore((s) => s.locale);
+  const defaultMoneyRate = useGameStore((s) => s.moneyRate);
+  const defaultMoneyPer = useGameStore((s) => s.moneyPer);
   const [step, setStep] = useState<0 | 1>(0);
-  const [mode, setMode] = useState<GameMode>("points");
-  const [moneyRate, setMoneyRate] = useState<number>(1);
+  const [mode, setMode] = useState<GameMode>(() => (defaultMoneyPer === "ball" ? "balls" : "points"));
+  const [moneyRate, setMoneyRate] = useState<number>(() => (defaultMoneyRate > 0 ? defaultMoneyRate : 1));
   const [names, setNames] = useState<string[]>(
     initialPlayers?.map((p) => p.nickname) ?? ["Metha", "Player 2"]
   );

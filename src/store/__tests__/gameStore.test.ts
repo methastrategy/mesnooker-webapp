@@ -639,3 +639,86 @@ describe("archived settlement integrity", () => {
     expect(game().tableFee).toBe(100);
   });
 });
+
+describe("store consistency and JSON backup import", () => {
+  it("keeps session.players in sync after renamePlayer and newFrame rotation", () => {
+    const players: Player[] = [
+      { id: "p1", nickname: "Alpha", color: "red" },
+      { id: "p2", nickname: "Beta", color: "yellow" },
+      { id: "p3", nickname: "Gamma", color: "green" },
+    ];
+    useGameStore.getState().startSession({ players, mode: "balls", moneyRate: 10, moneyPer: "ball", redCount: 6 });
+    useGameStore.getState().renamePlayer("p1", "AlphaRenamed");
+    expect(useGameStore.getState().session?.players.find((p) => p.id === "p1")?.nickname).toBe("AlphaRenamed");
+
+    useGameStore.getState().endFrameWithOpener(1);
+    useGameStore.getState().newFrame();
+    expect(useGameStore.getState().session?.players.map((p) => p.id)).toEqual(
+      useGameStore.getState().players.map((p) => p.id)
+    );
+  });
+
+  it("avoids floating-point drift on resumeFrame and respotBlack with decimal rates", () => {
+    const players: Player[] = [
+      { id: "p1", nickname: "A", color: "red" },
+      { id: "p2", nickname: "B", color: "yellow" },
+    ];
+    useGameStore.getState().startSession({ players, mode: "points", moneyRate: 0.3, moneyPer: "point", redCount: 6 });
+    useGameStore.getState().pot("red");
+    useGameStore.getState().endFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ p1: 0.3, p2: -0.3 });
+    useGameStore.getState().resumeFrame();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ p1: 0, p2: 0 });
+    useGameStore.getState().endFrame();
+    useGameStore.getState().respotBlack();
+    expect(useGameStore.getState().session?.runningBalance).toEqual({ p1: 0, p2: 0 });
+  });
+
+  it("validates, imports, and deduplicates JSON backups safely", () => {
+    useGameStore.getState().clearHistory();
+    expect(useGameStore.getState().importBackup(null).ok).toBe(false);
+    expect(useGameStore.getState().importBackup({ history: "bad" }).ok).toBe(false);
+    expect(useGameStore.getState().importBackup({ history: [{ id: "broken" }] }).ok).toBe(false);
+
+    const payload = {
+      history: [
+        {
+          id: "backup-1",
+          endedAt: 1_700_000_500_000,
+          mode: "balls",
+          moneyRate: 10,
+          moneyPer: "ball",
+          redCount: 6,
+          tableFee: 0,
+          players: [
+            { id: "a", nickname: "Metha", color: "red" },
+            { id: "b", nickname: "Oum", color: "yellow" },
+          ],
+          rawBalances: { a: 50, b: -50 },
+          balances: { a: 50, b: -50 },
+          frames: 1,
+          totalPoints: 10,
+        },
+      ],
+      customRules: {
+        balls: {
+          balls: { red: 1, yellow: 1, green: 1, brown: 3, blue: 1, pink: 1, black: 3 },
+          foul: -3,
+          miss: -2,
+        },
+      },
+    };
+
+    const first = useGameStore.getState().importBackup(payload);
+    expect(first).toEqual({ ok: true, importedGames: 1 });
+    expect(useGameStore.getState().history).toHaveLength(1);
+    expect(useGameStore.getState().customRules.balls.balls.black).toBe(3);
+    expect(useGameStore.getState().customRules.balls.miss).toBe(-2);
+
+    // Re-importing the same backup does not create duplicate games
+    const second = useGameStore.getState().importBackup(payload);
+    expect(second).toEqual({ ok: true, importedGames: 0 });
+    expect(useGameStore.getState().history).toHaveLength(1);
+    useGameStore.getState().resetCustomRules();
+  });
+});

@@ -78,9 +78,12 @@ export function FoulOptionsSheet({
     <Sheet open={open} onClose={onClose} title="Foul Options (บันทึกฟาวล์ละเอียด)">
       <div className="flex flex-col gap-4 py-1 select-none">
         {/* Play Again Toggle */}
-        <div
+        <button
+          type="button"
+          role="switch"
+          aria-checked={playAgain}
           onClick={() => setPlayAgain((prev) => !prev)}
-          className="flex items-center justify-between p-3.5 rounded-2xl border border-border/80 bg-surface/80 hover:bg-surface transition-all cursor-pointer shadow-xs"
+          className="flex w-full min-h-14 items-center justify-between p-3.5 rounded-2xl border border-border/80 bg-surface/80 hover:bg-surface active:brightness-95 focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer shadow-xs text-left"
         >
           <div className="flex items-center gap-3">
             <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
@@ -102,7 +105,7 @@ export function FoulOptionsSheet({
           }`}>
             {playAgain && <Check size={14} className="stroke-[3]" />}
           </div>
-        </div>
+        </button>
 
         {/* Penalty Value Selection */}
         <div className="flex flex-col gap-2">

@@ -16,9 +16,12 @@ import type { GameMode } from "@/types";
 export function ControlDock({
   mode,
   foulPenalty,
+  missPenalty,
   internationalScoring,
   awardsOpponent,
   replayActive,
+  canPlayAgain = false,
+  canToggleFreeBall = true,
   onFoul,
   onMiss,
   onSolve,
@@ -40,9 +43,12 @@ export function ControlDock({
 }: {
   mode: GameMode;
   foulPenalty?: number;
+  missPenalty?: number;
   internationalScoring?: boolean;
   awardsOpponent?: boolean;
   replayActive?: boolean;
+  canPlayAgain?: boolean;
+  canToggleFreeBall?: boolean;
   onFoul: () => void;
   onMiss: () => void;
   onSolve: () => void;
@@ -68,6 +74,7 @@ export function ControlDock({
       <ViolationPanel
         mode={mode}
         foulPenalty={foulPenalty}
+        missPenalty={missPenalty}
         internationalScoring={internationalScoring}
         awardsOpponent={awardsOpponent}
         replayActive={replayActive}
@@ -142,7 +149,9 @@ export function ControlDock({
         onConcede={onConcede}
         onOpenFoulOptions={onOpenFoulOptions}
         onPlayAgain={onPlayAgain}
+        canPlayAgain={canPlayAgain}
         onToggleFreeBall={onToggleFreeBall}
+        canToggleFreeBall={canToggleFreeBall}
         freeBallActive={freeBallActive}
       />
     </div>

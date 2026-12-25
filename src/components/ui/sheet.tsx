@@ -30,7 +30,7 @@ export function Sheet({
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const headingId = React.useId();
   React.useEffect(() => {
-    if (!open || side !== "dialog") return;
+    if (!open) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
     const buttons = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
@@ -60,7 +60,7 @@ export function Sheet({
       document.removeEventListener("keydown", handleKey);
       previous?.focus();
     };
-  }, [open, side, onClose]);
+  }, [open, onClose]);
 
   if (side === "dialog") {
     if (!open || typeof document === "undefined") return null;
@@ -78,7 +78,7 @@ export function Sheet({
         >
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-3 sm:px-6">
             <h2 id={headingId} className="text-lg font-bold text-foreground">{title}</h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground">
+            <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground active:bg-surface/80 focus-visible:outline-2 focus-visible:outline-ring cursor-pointer">
               <X size={19} />
             </button>
           </div>
@@ -101,6 +101,10 @@ export function Sheet({
       )}
       {open && (
         <motion.div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? headingId : undefined}
           className={cn(
             "fixed z-50 glass-strong flex flex-col border-border/80 shadow-2xl backdrop-blur-2xl overscroll-contain",
             side === "bottom"
@@ -116,12 +120,12 @@ export function Sheet({
             <div className="mx-auto mt-2.5 mb-0.5 h-1 w-10 rounded-full bg-muted-foreground/35 shrink-0" />
           )}
 
-          <div className="flex items-center justify-between border-b border-border/70 px-4 sm:px-6 py-3.5">
-            <h3 className="text-sm sm:text-base font-bold text-foreground font-mono tracking-tight">{title}</h3>
+          <div className="flex items-center justify-between border-b border-border/70 px-4 sm:px-6 py-3">
+            <h3 id={headingId} className="text-sm sm:text-base font-bold text-foreground font-mono tracking-tight">{title}</h3>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-border/80 bg-surface/80 text-muted-foreground hover:bg-card hover:text-foreground transition-all cursor-pointer shadow-xs active:scale-90"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/80 bg-surface/80 text-muted-foreground hover:bg-card hover:text-foreground active:bg-surface focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer shadow-xs"
               aria-label="Close"
             >
               <X size={16} />

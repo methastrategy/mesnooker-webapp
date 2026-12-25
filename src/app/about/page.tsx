@@ -107,8 +107,8 @@ export default function AboutPage() {
             <p>Pot balls for their official points (red 1 → black 7). Higher wins the frame; best break is tracked.</p>
           </div>
           <div>
-            <div className="font-semibold text-foreground">2 · Ball count (quick)</div>
-            <p>Every potted ball scores the same — get the most balls in. Fouls cost 2 points. Great for fast money sets.</p>
+            <div className="font-semibold text-foreground">2 · Ball count (Thai house rules)</div>
+            <p>Red and colours count as 1 ball, while brown and black count as 2. Normal fouls cost 2 balls (4 on the final sole black), and clean no-contact escapes cost 1.</p>
           </div>
           <div>
             <div className="font-semibold text-foreground">3 · Settle</div>

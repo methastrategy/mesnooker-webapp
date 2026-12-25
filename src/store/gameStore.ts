@@ -165,6 +165,7 @@ interface GameStore extends PersistShape {
   setMissPenalty: (mode: GameMode, value: number) => void;
   resetCustomRules: (mode?: GameMode) => void;
   clearHistory: () => void;
+  importBackup: (payload: unknown) => { ok: boolean; importedGames: number; error?: string };
   markTransferPaid: (key: string) => void;
   undoTransferPayment: (key: string) => void;
   clearPaidTransfers: () => void;
@@ -922,7 +923,7 @@ export const useGameStore = create<GameStore>()(
         const prevRunning = { ...st.session.runningBalance };
         if (f.money) {
           for (const [pid, amt] of Object.entries(f.money)) {
-            prevRunning[pid] = (prevRunning[pid] ?? 0) - amt;
+            prevRunning[pid] = Math.round(((prevRunning[pid] ?? 0) - amt) * 100) / 100;
           }
         }
         f.endedAt = undefined;
@@ -943,6 +944,7 @@ export const useGameStore = create<GameStore>()(
         const frame = makeFrame(rotated, st.session.mode);
         const session = {
           ...st.session,
+          players: rotated,
           frameIds: [...st.session.frameIds, frame.id],
           activeFrameId: frame.id,
           nextFrameFirstShooter: undefined, // consumed
@@ -961,7 +963,13 @@ export const useGameStore = create<GameStore>()(
       },
 
       renamePlayer: (id, nickname) =>
-        set((s) => ({ players: s.players.map((p) => (p.id === id ? { ...p, nickname } : p)) })),
+        set((s) => {
+          const nextPlayers = s.players.map((p) => (p.id === id ? { ...p, nickname } : p));
+          return {
+            players: nextPlayers,
+            session: s.session ? { ...s.session, players: nextPlayers } : s.session,
+          };
+        }),
       toggleSound: () => set((s) => ({ sound: !s.sound })),
       toggleHaptics: () => set((s) => ({ haptics: !s.haptics })),
       setTheme: (theme) => set({ theme }),
@@ -1047,6 +1055,100 @@ export const useGameStore = create<GameStore>()(
         }
       },
       clearHistory: () => set({ history: [] }),
+      importBackup: (payload) => {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+          return { ok: false, importedGames: 0, error: "Invalid backup JSON format." };
+        }
+        const data = payload as { history?: unknown; customRules?: unknown };
+        if (data.history !== undefined && !Array.isArray(data.history)) {
+          return { ok: false, importedGames: 0, error: "Backup history must be an array." };
+        }
+        const isNumRecord = (val: unknown): val is Record<string, number> =>
+          !!val &&
+          typeof val === "object" &&
+          !Array.isArray(val) &&
+          Object.values(val).every((n) => typeof n === "number" && Number.isFinite(n));
+
+        const validGames: ArchivedGame[] = [];
+        for (const item of data.history ?? []) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            return { ok: false, importedGames: 0, error: "Backup contains an invalid match record." };
+          }
+          const g = item as Partial<ArchivedGame>;
+          const validPlayers =
+            Array.isArray(g.players) &&
+            g.players.length >= 2 &&
+            g.players.every(
+              (p) =>
+                p &&
+                typeof p === "object" &&
+                typeof p.id === "string" &&
+                p.id.trim().length > 0 &&
+                typeof p.nickname === "string" &&
+                p.nickname.trim().length > 0
+            );
+          if (
+            typeof g.id !== "string" ||
+            !g.id.trim() ||
+            typeof g.endedAt !== "number" ||
+            !Number.isFinite(g.endedAt) ||
+            (g.mode !== "points" && g.mode !== "balls") ||
+            typeof g.moneyRate !== "number" ||
+            !Number.isFinite(g.moneyRate) ||
+            g.moneyRate < 0 ||
+            (g.moneyPer !== "point" && g.moneyPer !== "ball") ||
+            !validPlayers ||
+            !isNumRecord(g.balances)
+          ) {
+            return { ok: false, importedGames: 0, error: "Backup contains an incomplete or corrupted match record." };
+          }
+          validGames.push({
+            ...(g as ArchivedGame),
+            rawBalances: isNumRecord(g.rawBalances) ? g.rawBalances : { ...g.balances },
+            tableFee: typeof g.tableFee === "number" && Number.isFinite(g.tableFee) && g.tableFee >= 0 ? g.tableFee : 0,
+            redCount: typeof g.redCount === "number" && Number.isFinite(g.redCount) && g.redCount > 0 ? g.redCount : 15,
+            frames: typeof g.frames === "number" && Number.isFinite(g.frames) && g.frames >= 0 ? g.frames : 1,
+            totalPoints: typeof g.totalPoints === "number" && Number.isFinite(g.totalPoints) ? g.totalPoints : 0,
+          });
+        }
+
+        let nextCustomRules = get().customRules || DEFAULT_CUSTOM_RULES;
+        if (data.customRules && typeof data.customRules === "object" && !Array.isArray(data.customRules)) {
+          const incoming = data.customRules as Partial<CustomRulesConfig>;
+          const ballRules = incoming.balls;
+          if (ballRules && typeof ballRules === "object") {
+            const nextBalls = { ...nextCustomRules.balls.balls };
+            for (const c of BALL_ORDER) {
+              const v = ballRules.balls?.[c];
+              if (typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= 20) {
+                nextBalls[c] = Math.round(v);
+              }
+            }
+            const nextFoul =
+              typeof ballRules.foul === "number" && Number.isFinite(ballRules.foul) && ballRules.foul <= -1 && ballRules.foul >= -20
+                ? Math.round(ballRules.foul)
+                : nextCustomRules.balls.foul;
+            const nextMiss =
+              typeof ballRules.miss === "number" && Number.isFinite(ballRules.miss) && ballRules.miss <= -1 && ballRules.miss >= -20
+                ? Math.round(ballRules.miss)
+                : nextCustomRules.balls.miss;
+            nextCustomRules = {
+              ...nextCustomRules,
+              balls: { balls: nextBalls, foul: nextFoul, miss: nextMiss },
+            };
+          }
+        }
+
+        if (validGames.length === 0 && !data.customRules) {
+          return { ok: false, importedGames: 0, error: "Backup file contains no match history or rules." };
+        }
+
+        const existingIds = new Set(get().history.map((g) => g.id));
+        const newGames = validGames.filter((g) => !existingIds.has(g.id));
+        const mergedHistory = [...newGames, ...get().history].sort((a, b) => b.endedAt - a.endedAt);
+        set({ history: mergedHistory, customRules: nextCustomRules });
+        return { ok: true, importedGames: newGames.length };
+      },
       markTransferPaid: (key: string) =>
         set((s) => ({
           paidTransfers: (s.paidTransfers ?? []).includes(key)
@@ -1059,11 +1161,15 @@ export const useGameStore = create<GameStore>()(
         })),
       clearPaidTransfers: () => set({ paidTransfers: [] }),
       updatePlayerPromptPay: (playerId: string, promptpayId: string) =>
-        set((s) => ({
-          players: (s.players ?? []).map((p) =>
+        set((s) => {
+          const nextPlayers = (s.players ?? []).map((p) =>
             p.id === playerId ? { ...p, promptpayId: promptpayId.trim() } : p
-          ),
-        })),
+          );
+          return {
+            players: nextPlayers,
+            session: s.session ? { ...s.session, players: nextPlayers } : s.session,
+          };
+        }),
       updateArchivedPromptPay: (gameId, playerId, promptpayId) =>
         set((s) => ({
           history: s.history.map((game) => game.id !== gameId ? game : {
@@ -1332,7 +1438,7 @@ export const useGameStore = create<GameStore>()(
         const prevRunning = { ...st.session.runningBalance };
         if (f.money) {
           for (const [pid, amt] of Object.entries(f.money)) {
-            prevRunning[pid] = (prevRunning[pid] ?? 0) - amt;
+            prevRunning[pid] = Math.round(((prevRunning[pid] ?? 0) - amt) * 100) / 100;
           }
         }
 
