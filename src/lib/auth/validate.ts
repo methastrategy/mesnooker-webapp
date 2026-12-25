@@ -38,7 +38,6 @@ export function normalizeEmail(raw: string): string {
 export function validEmail(raw: string): boolean {
   if (typeof raw !== "string") return false;
   const e = normalizeEmail(raw);
-  if (e === "admin") return true;
   return e.length >= 2 && e.length <= 254 && EMAIL_RE.test(e);
 }
 

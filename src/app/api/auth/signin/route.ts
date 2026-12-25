@@ -4,7 +4,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import { findUserByUsername, hasAuthDb } from "@/lib/auth/db";
 import { signSession, SESSION_COOKIE, SESSION_TTL_DAYS } from "@/lib/auth/session";
 import { normalizeUsername, validUsername, validEmail } from "@/lib/auth/validate";
-import { consumeAuthLimit } from "@/lib/auth/shared-rate-limit";
+import { consumeAuthLimit, resetAuthLimit } from "@/lib/auth/shared-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
   if (!verified || !user) {
     return NextResponse.json({ error: "Incorrect username or password." }, { status: 401 });
   }
+
+  await resetAuthLimit(req, "signin").catch(() => {});
 
   const token = await signSession({ sub: user.id, username: user.username, email: user.email });
   const res = NextResponse.json({ ok: true, username: user.username, email: user.email });

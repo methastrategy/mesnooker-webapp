@@ -22,14 +22,38 @@ async function ensureTable() {
   await ready;
 }
 
+function firstValidIp(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  for (const part of headerValue.split(",")) {
+    const candidate = part.trim();
+    if (candidate && isIP(candidate) !== 0) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+export function extractClientIp(req: Request): string {
+  if (process.env.VERCEL === "1") {
+    return firstValidIp(req.headers.get("x-vercel-forwarded-for")) ?? "unknown";
+  }
+  return (
+    firstValidIp(req.headers.get("cf-connecting-ip")) ??
+    firstValidIp(req.headers.get("x-real-ip")) ??
+    firstValidIp(req.headers.get("x-forwarded-for")) ??
+    "unknown"
+  );
+}
+
+function bucketKey(req: Request, action: "signin" | "signup" | "me"): string {
+  return createHash("sha256").update(`${action}:${extractClientIp(req)}`).digest("hex");
+}
+
 export async function consumeAuthLimit(req: Request, action: "signin" | "signup" | "me"): Promise<boolean> {
   const pool = getPool();
   if (!pool) throw new Error("Authentication database unavailable");
   await ensureTable();
-  const forwarded = process.env.VERCEL === "1" ? req.headers.get("x-vercel-forwarded-for") : null;
-  const address = forwarded?.trim() || "";
-  const identity = isIP(address) ? address : "unknown";
-  const key = createHash("sha256").update(action + ":" + identity).digest("hex");
+  const key = bucketKey(req, action);
   const maxHits = action === "signin" ? 5 : action === "signup" ? 10 : 60;
   const windowSeconds = action === "signin" ? 900 : action === "signup" ? 600 : 60;
   const result = await pool.query(`
@@ -45,4 +69,11 @@ export async function consumeAuthLimit(req: Request, action: "signin" | "signup"
     await pool.query(`DELETE FROM auth_rate_limits WHERE reset_at < NOW() - INTERVAL '1 day'`);
   }
   return Number(result.rows[0].hits) <= maxHits;
+}
+
+export async function resetAuthLimit(req: Request, action: "signin" | "signup" | "me"): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+  await ensureTable();
+  await pool.query("DELETE FROM auth_rate_limits WHERE bucket_key = $1", [bucketKey(req, action)]);
 }

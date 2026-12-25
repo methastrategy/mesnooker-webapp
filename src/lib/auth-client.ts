@@ -77,7 +77,6 @@ export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 export function clientValidEmail(v: string): boolean {
   if (typeof v !== "string") return false;
   const e = v.trim().toLowerCase();
-  if (e === "admin") return true;
   return e.length >= 2 && e.length <= 254 && EMAIL_RE.test(e);
 }
 
